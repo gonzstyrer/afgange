@@ -1,0 +1,13 @@
+{
+  "name": "afgange",
+  "version": "1.0.0",
+  "description": "Busafgange inden for 50 m radius fra GPS-position (maks 20 min, sorteret efter kortest tid til afgang)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Se kommende busafgange inden for 50 meter fra din GPS-position, sorteret efter kortest tid til afgang op til maks 20 minutter.">
+  <meta name="theme-color" content="#f5f3ee">
+  <title>Busafgange inden for 50 m — Næste bus</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f5b700'/%3E%3Crect x='7' y='6' width='18' height='15' rx='3' fill='none' stroke='%23161d27' stroke-width='2.4'/%3E%3Cpath d='M7 14h18M11 21v4M21 21v4' stroke='%23161d27' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='11.5' cy='17.5' r='1.3' fill='%23161d27'/%3E%3Ccircle cx='20.5' cy='17.5' r='1.3' fill='%23161d27'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="16" height="14" rx="3"/>
+            <path d="M4 11h16"/>
+            <path d="M8 17v3"/>
+            <path d="M16 17v3"/>
+            <circle cx="8" cy="14" r="1"/>
+            <circle cx="16" cy="14" r="1"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Busafgange</h1>
+          <p class="brand-subtitle" id="header-clock" aria-live="off">--:--:--</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="mode-badge" id="btn-mode-indicator" aria-label="Skift datakilde eller indstillinger">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span id="mode-label">Demo</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Skift lyst eller mørkt tema" title="Skift tema">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-settings-toggle" aria-expanded="false" aria-controls="settings-panel" aria-label="Åbn indstillinger" title="Indstillinger og GPS">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Location & Filter Bar -->
+      <section class="location-bar" aria-label="GPS-position og søgefiltre">
+        <div class="location-info">
+          <div class="location-primary">
+            <svg class="pin-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span class="location-name" id="location-name">Finder GPS-position…</span>
+          </div>
+          <div class="location-meta">
+            <span class="coords-text" id="coords-display">--.----, --.----</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span class="accuracy-text" id="gps-accuracy">Præcision ukendt</span>
+          </div>
+        </div>
+
+        <div class="location-controls">
+          <button type="button" class="btn-primary" id="btn-locate">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+            </svg>
+            <span>Brug min GPS</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btn-refresh" aria-label="Opdater afgange">
+            <svg class="refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            <span>Opdater</span>
+          </button>
+        </div>
+
+        <div class="constraints-row" aria-label="Aktive regler">
+          <span class="constraint-tag">Radius: <strong>50 m</strong></span>
+          <span class="constraint-tag">Maks: <strong>20 min</strong></span>
+          <span class="constraint-tag">Sorteret: <strong>Næste øverst</strong></span>
+          <span class="updated-at" id="last-updated">Ikke opdateret endnu</span>
+        </div>
+      </section>
+
+      <!-- Collapsible Settings & Manual GPS Panel -->
+      <section class="settings-panel" id="settings-panel" hidden aria-label="Indstillinger for datakilde og GPS">
+        <div class="settings-header">
+          <h2>Indstillinger &amp; GPS-position</h2>
+          <button type="button" class="btn-ghost" id="btn-settings-close">Luk</button>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-block">
+            <h3>Datakilde</h3>
+            <div class="source-switch" role="radiogroup" aria-label="Vælg datakilde">
+              <label class="source-option">
+                <input type="radio" name="data-source" id="source-demo" value="demo" checked>
+                <span class="source-card">
+                  <strong>Demo-data</strong>
+                  <span>Viser simulerede busafgange ved din GPS-position uden API-nøgle</span>
+                </span>
+              </label>
+              <label class="source-option">
+                <input type="radio" name="data-source" id="source-live" value="live">
+                <span class="source-card">
+                  <strong>Rejseplanen API 2.0 (Live)</strong>
+                  <span>Realtidsdata for alle danske busstoppesteder</span>
+                </span>
+              </label>
+            </div>
+
+            <div class="api-key-box" id="api-key-box">
+              <label for="input-api-key">Rejseplanen Access ID (<code>accessId</code>)</label>
+              <div class="input-row">
+                <input type="password" id="input-api-key" placeholder="Indsæt Rejseplanen accessId" autocomplete="off">
+                <button type="button" class="btn-secondary" id="btn-save-key">Gem</button>
+              </div>
+              <p class="help-text">
+                Gratis API-nøgle (50.000 kald/md) kan oprettes på
+                <a href="https://labs.rejseplanen.dk" target="_blank" rel="noopener noreferrer">labs.rejseplanen.dk</a>.
+                Nøglen gemmes kun lokalt i din browser.
+              </p>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <h3>Manuel GPS-position</h3>
+            <p class="help-text">Indtast breddegrad og længdegrad manuelt, hvis du vil teste en bestemt GPS-position uden at bruge enhedens GPS.</p>
+
+            <form class="coords-form" id="manual-coords-form">
+              <div class="coord-field">
+                <label for="input-lat">Breddegrad (Lat)</label>
+                <input type="number" id="input-lat" step="0.00001" min="-90" max="90" placeholder="fx 55.67610" required>
+              </div>
+              <div class="coord-field">
+                <label for="input-lon">Længdegrad (Lon)</label>
+                <input type="number" id="input-lon" step="0.00001" min="-180" max="180" placeholder="fx 12.56834" required>
+              </div>
+              <button type="submit" class="btn-primary" id="btn-apply-coords">Søg fra denne GPS-position</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Status / Error Notice -->
+      <div class="notice-banner" id="notice-banner" hidden role="status" aria-live="polite"></div>
+
+      <!-- Departures Board -->
+      <section class="board-section" aria-label="Kommende busafgange inden for 50 meter">
+        <div class="section-heading">
+          <h2>Kommende busser <span class="count-pill" id="departure-count">0</span></h2>
+          <span class="section-hint">Inden for 50 m · 0–20 min</span>
+        </div>
+
+        <ol class="departures-list" id="departures-list" aria-live="polite">
+          <!-- Departure rows rendered dynamically -->
+        </ol>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <h3 id="empty-title">Ingen busafgange inden for 50 m</h3>
+          <p id="empty-description">Der er ingen planlagte busser inden for de næste 20 minutter ved stoppesteder tættere end 50 meter på din position.</p>
+          <div class="empty-actions">
+            <button type="button" class="btn-secondary" id="btn-open-presets">Indtast GPS manuelt</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Detected Stops Within 50m -->
+      <section class="stops-section" id="stops-section" aria-label="Stoppesteder inden for 50 meter">
+        <div class="section-heading">
+          <h2>Stoppesteder inden for 50 m</h2>
+          <span class="section-hint" id="stops-count-label">0 fundet</span>
+        </div>
+        <ul class="stops-list" id="stops-list"></ul>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Viser kun busafgange fra stoppesteder ≤ 50 m væk og maks 20 min frem. Nedtælling opdateres automatisk hvert 10. sekund.</p>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
