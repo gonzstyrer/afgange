@@ -1,0 +1,42 @@
+name: Udgiv Busafgange til GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-afgange
+  cancel-in-progress: false
+
+jobs:
+  udgiv:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hent repository
+        uses: actions/checkout@v4
+
+      - name: Konfigurér GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Klargør filer til GitHub Pages
+        run: |
+          mkdir -p _site
+          cp index.html styles.css app.js .nojekyll _site/
+
+      - name: Upload Pages-artefakt
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Udgiv til GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

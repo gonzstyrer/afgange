@@ -763,6 +763,10 @@
   // =========================================================================
 
   async function detectServerProxy() {
+    if (window.location.protocol === 'file:' || window.location.hostname.endsWith('.github.io')) {
+      state.hasServerProxy = false;
+      return;
+    }
     try {
       const res = await fetch('/api/config', { cache: 'no-store' });
       if (!res.ok) return;
