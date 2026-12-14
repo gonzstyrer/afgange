@@ -28,6 +28,8 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html styles.css app.js .nojekyll _site/
+          SHORT_SHA="${GITHUB_SHA::8}"
+          sed -i "s/styles\.css?v=[^\"']*/styles.css?v=${SHORT_SHA}/g; s/app\.js?v=[^\"']*/app.js?v=${SHORT_SHA}/g" _site/index.html
 
       - name: Upload Pages-artefakt
         uses: actions/upload-pages-artifact@v4
