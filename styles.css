@@ -875,15 +875,15 @@ input:focus {
 
 /* Bus Line Badge */
 .bus-badge {
-  min-width: 64px;
-  height: 44px;
-  padding: 0 11px;
+  min-width: 74px;
+  height: 48px;
+  padding: 0 12px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 1.05rem;
+  font-size: 1.26rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   background-color: var(--bus-std-bg);
@@ -892,9 +892,9 @@ input:focus {
 }
 
 .departure-row.is-next .bus-badge {
-  min-width: 72px;
-  height: 48px;
-  font-size: 1.18rem;
+  min-width: 82px;
+  height: 52px;
+  font-size: 1.42rem;
 }
 
 .bus-badge.type-x {
@@ -946,7 +946,7 @@ input:focus {
 .departure-platform {
   flex-shrink: 0;
   font-family: var(--font-mono);
-  font-size: 0.88em;
+  font-size: 1.06em;
   font-weight: 700;
   color: var(--accent);
 }
@@ -966,6 +966,7 @@ input:focus {
 
 .stop-dist {
   font-family: var(--font-mono);
+  font-size: 0.96rem;
   font-weight: 600;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -973,6 +974,7 @@ input:focus {
 
 .clock-time {
   font-family: var(--font-mono);
+  font-size: 0.96rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -1028,7 +1030,7 @@ input:focus {
 
 .countdown-value {
   font-family: var(--font-mono);
-  font-size: 1.32rem;
+  font-size: 1.58rem;
   font-weight: 700;
   line-height: 1;
   color: var(--text-primary);
@@ -1038,7 +1040,7 @@ input:focus {
 }
 
 .departure-row.is-next .countdown-value {
-  font-size: 1.55rem;
+  font-size: 1.86rem;
 }
 
 .departure-row.is-urgent .countdown-value,
