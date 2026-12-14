@@ -242,6 +242,20 @@
     return 'type-std';
   }
 
+  function extractPlatformLabel(stopName, platform) {
+    const text = String(stopName || '');
+    const areaMatch = text.match(/\bOmråde\s+([A-Z]\d+[A-Z]?|[A-Z]\s*\/\s*Fjernbus)\b/i);
+    if (areaMatch) {
+      return areaMatch[1].replace(/\s*\/\s*/, ' / ').trim();
+    }
+    const bayMatch = text.match(/\b(?:Perron|Felt|Standplads|Plads|Spor)\s+([A-Z0-9]+)\b/i);
+    if (bayMatch) {
+      return bayMatch[1].trim();
+    }
+    const fallback = String(platform || '').trim();
+    return fallback || '';
+  }
+
   // =========================================================================
   // Theme & UI Controls
   // =========================================================================
@@ -555,12 +569,15 @@
           ? Math.round((rtMs - scheduledMs) / 60_000)
           : 0;
 
+        const platform = (stbStop.dPltfR && stbStop.dPltfR.txt) || (stbStop.dPltfS && stbStop.dPltfS.txt) || '';
+
         departures.push({
           id: depKey,
           line: cleanHafasBusLine(prod),
           direction: jny.dirTxt || 'Ukendt retning',
           stopName: (stopLoc && stopLoc.name) || stop.name,
           stopDist: stop.dist,
+          platform,
           scheduledMs: scheduledMs || effectiveMs,
           effectiveMs,
           delayMin,
@@ -658,6 +675,7 @@
             direction: dep.direction || 'Ukendt retning',
             stopName: dep.stop || stop.name,
             stopDist: stop.dist,
+            platform: dep.rtTrack || dep.track || '',
             scheduledMs: scheduledMs || effectiveMs,
             effectiveMs,
             delayMin,
@@ -824,7 +842,19 @@
 
       const direction = document.createElement('div');
       direction.className = 'departure-direction';
-      direction.textContent = `mod ${dep.direction}`;
+
+      const destSpan = document.createElement('span');
+      destSpan.className = 'departure-destination';
+      destSpan.textContent = `mod ${dep.direction}`;
+      direction.append(destSpan);
+
+      const platformLabel = extractPlatformLabel(dep.stopName, dep.platform);
+      if (platformLabel && !String(dep.direction || '').includes(`(${platformLabel})`)) {
+        const platformSpan = document.createElement('span');
+        platformSpan.className = 'departure-platform';
+        platformSpan.textContent = `(${platformLabel})`;
+        direction.append(platformSpan);
+      }
 
       const sub = document.createElement('div');
       sub.className = 'departure-sub';

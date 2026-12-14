@@ -926,13 +926,29 @@ input:focus {
 }
 
 .departure-direction {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
   font-weight: 700;
   font-size: 0.98rem;
   letter-spacing: -0.01em;
   color: var(--text-primary);
+}
+
+.departure-destination {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.departure-platform {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .departure-row.is-next .departure-direction {

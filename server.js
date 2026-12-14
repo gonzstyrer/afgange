@@ -344,12 +344,15 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
 
       const delayMin = scheduledMs && rtMs ? Math.round((rtMs - scheduledMs) / 60_000) : 0;
 
+      const platform = (stbStop.dPltfR && stbStop.dPltfR.txt) || (stbStop.dPltfS && stbStop.dPltfS.txt) || '';
+
       departures.push({
         id: depKey,
         line: cleanHafasBusLine(prod),
         direction: jny.dirTxt || 'Ukendt retning',
         stopName: (stopLoc && stopLoc.name) || stop.name,
         stopDist: stop.dist,
+        platform,
         scheduledMs: scheduledMs || effectiveMs,
         effectiveMs,
         delayMin,
@@ -455,6 +458,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
             direction: dep.direction || 'Ukendt retning',
             stopName: dep.stop || stop.name,
             stopDist: stop.dist,
+            platform: dep.rtTrack || dep.track || '',
             scheduledMs: scheduledMs || effectiveMs,
             effectiveMs,
             delayMin,
