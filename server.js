@@ -345,10 +345,12 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
       const delayMin = scheduledMs && rtMs ? Math.round((rtMs - scheduledMs) / 60_000) : 0;
 
       const platform = (stbStop.dPltfR && stbStop.dPltfR.txt) || (stbStop.dPltfS && stbStop.dPltfS.txt) || '';
+      const category = String((prod && prod.prodCtx && (prod.prodCtx.catOutL || prod.prodCtx.catOut)) || '').trim();
 
       departures.push({
         id: depKey,
         line: cleanHafasBusLine(prod),
+        category,
         direction: jny.dirTxt || 'Ukendt retning',
         stopName: (stopLoc && stopLoc.name) || stop.name,
         stopDist: stop.dist,
@@ -452,9 +454,12 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
           if (!effectiveMs) return null;
 
           const delayMin = scheduledMs && rtMs ? Math.round((rtMs - scheduledMs) / 60_000) : 0;
+          const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
+          const category = String(product.catOutL || product.catOut || product.catOutS || '').trim();
           return {
             id: `${stop.id}-${dep.JourneyDetailRef?.ref || idx}-${dep.time}`,
             line: cleanApi2BusLine(dep),
+            category,
             direction: dep.direction || 'Ukendt retning',
             stopName: dep.stop || stop.name,
             stopDist: stop.dist,

@@ -39,6 +39,8 @@
   --bus-s-fg: hsl(0, 0%, 100%);
   --bus-std-bg: hsl(43, 96%, 50%);
   --bus-std-fg: hsl(216, 30%, 12%);
+  --bus-regional-bg: hsl(215, 14%, 44%);
+  --bus-regional-fg: hsl(0, 0%, 100%);
   --bus-night-bg: hsl(218, 28%, 18%);
   --bus-night-fg: hsl(44, 95%, 64%);
 
@@ -82,6 +84,8 @@
   --cancelled-bg: hsla(0, 75%, 55%, 0.16);
   --cancelled-text: hsl(0, 82%, 70%);
 
+  --bus-regional-bg: hsl(215, 13%, 38%);
+  --bus-regional-fg: hsl(0, 0%, 98%);
   --bus-night-bg: hsl(215, 20%, 24%);
   --bus-night-fg: hsl(44, 98%, 66%);
 
@@ -910,6 +914,11 @@ input:focus {
 .bus-badge.type-s {
   background-color: var(--bus-s-bg);
   color: var(--bus-s-fg);
+}
+
+.bus-badge.type-regional {
+  background-color: var(--bus-regional-bg);
+  color: var(--bus-regional-fg);
 }
 
 .bus-badge.type-night {

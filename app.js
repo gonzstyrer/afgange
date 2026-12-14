@@ -233,12 +233,15 @@
     return false;
   }
 
-  function getBusBadgeClass(line) {
+  function getBusBadgeClass(line, category = '') {
     const upper = String(line).toUpperCase().trim();
-    if (upper.endsWith('X')) return 'type-x';
+    const cat = String(category || '').toUpperCase().trim();
+    if (upper.endsWith('X') || /X\s*BUS|EKSPRES/.test(cat)) return 'type-x';
+    if (upper.endsWith('N') || /NATBUS/.test(cat)) return 'type-night';
     if (upper.endsWith('A')) return 'type-a';
     if (upper.endsWith('S') || upper.endsWith('C')) return 'type-s';
-    if (upper.endsWith('N')) return 'type-night';
+    if (/BYBUS/.test(cat)) return 'type-std';
+    if (/^BUS$|^REGIONAL/.test(cat)) return 'type-regional';
     return 'type-std';
   }
 
@@ -570,10 +573,12 @@
           : 0;
 
         const platform = (stbStop.dPltfR && stbStop.dPltfR.txt) || (stbStop.dPltfS && stbStop.dPltfS.txt) || '';
+        const category = String((prod && prod.prodCtx && (prod.prodCtx.catOutL || prod.prodCtx.catOut)) || '').trim();
 
         departures.push({
           id: depKey,
           line: cleanHafasBusLine(prod),
+          category,
           direction: jny.dirTxt || 'Ukendt retning',
           stopName: (stopLoc && stopLoc.name) || stop.name,
           stopDist: stop.dist,
@@ -669,9 +674,13 @@
             ? Math.round((rtMs - scheduledMs) / 60_000)
             : 0;
 
+          const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
+          const category = String(product.catOutL || product.catOut || product.catOutS || '').trim();
+
           return {
             id: `${stop.id}-${dep.JourneyDetailRef?.ref || idx}-${dep.time}`,
             line: cleanApi2BusLine(dep),
+            category,
             direction: dep.direction || 'Ukendt retning',
             stopName: dep.stop || stop.name,
             stopDist: stop.dist,
@@ -833,7 +842,7 @@
       ].filter(Boolean).join(' ');
 
       const badge = document.createElement('div');
-      badge.className = `bus-badge ${getBusBadgeClass(dep.line)}`;
+      badge.className = `bus-badge ${getBusBadgeClass(dep.line, dep.category)}`;
       badge.textContent = dep.line;
       badge.setAttribute('aria-label', `Bus ${dep.line}`);
 
