@@ -33,9 +33,9 @@
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="mode-badge" id="btn-mode-indicator" aria-label="Skift datakilde eller indstillinger">
+        <button type="button" class="mode-badge is-live" id="btn-mode-indicator" aria-label="Skift datakilde eller indstillinger">
           <span class="mode-dot" aria-hidden="true"></span>
-          <span id="mode-label">Demo</span>
+          <span id="mode-label">Rejseplanen Live</span>
         </button>
         <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Skift lyst eller mørkt tema" title="Skift tema">
           <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -98,6 +98,37 @@
         </div>
       </section>
 
+      <!-- Preset Quick-Jump Areas: Aalborg Busterminal -->
+      <section class="quick-areas" aria-label="Genveje til Aalborg Busterminal">
+        <div class="quick-areas-header">
+          <span class="quick-areas-label">Aalborg Busterminal</span>
+          <span class="quick-areas-hint">Vælg perron-afsnit</span>
+        </div>
+        <div class="preset-grid" role="group" aria-label="Perron afsnit på Aalborg Busterminal">
+          <button type="button" class="preset-btn" data-preset-id="aalborg-a" aria-pressed="false">
+            <span class="preset-badge" aria-hidden="true">A</span>
+            <span class="preset-text">
+              <strong>Perron afsnit A</strong>
+              <span>Område A1–A6</span>
+            </span>
+          </button>
+          <button type="button" class="preset-btn" data-preset-id="aalborg-b" aria-pressed="false">
+            <span class="preset-badge" aria-hidden="true">B</span>
+            <span class="preset-text">
+              <strong>Perron afsnit B</strong>
+              <span>Område B1–B4</span>
+            </span>
+          </button>
+          <button type="button" class="preset-btn" data-preset-id="aalborg-c" aria-pressed="false">
+            <span class="preset-badge" aria-hidden="true">C</span>
+            <span class="preset-text">
+              <strong>Perron afsnit C</strong>
+              <span>Område C2–C9</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
       <!-- Collapsible Settings & Manual GPS Panel -->
       <section class="settings-panel" id="settings-panel" hidden aria-label="Indstillinger for datakilde og GPS">
         <div class="settings-header">
@@ -110,29 +141,36 @@
             <h3>Datakilde</h3>
             <div class="source-switch" role="radiogroup" aria-label="Vælg datakilde">
               <label class="source-option">
-                <input type="radio" name="data-source" id="source-demo" value="demo" checked>
+                <input type="radio" name="data-source" id="source-live" value="live" checked>
                 <span class="source-card">
-                  <strong>Demo-data</strong>
-                  <span>Viser simulerede busafgange ved din GPS-position uden API-nøgle</span>
+                  <strong>Rejseplanen Live (uden API-nøgle)</strong>
+                  <span>Realtidsdata direkte fra Rejseplanen uden konfiguration</span>
                 </span>
               </label>
               <label class="source-option">
-                <input type="radio" name="data-source" id="source-live" value="live">
+                <input type="radio" name="data-source" id="source-api2" value="api2">
                 <span class="source-card">
-                  <strong>Rejseplanen API 2.0 (Live)</strong>
-                  <span>Realtidsdata for alle danske busstoppesteder</span>
+                  <strong>Rejseplanen API 2.0 (med API-nøgle)</strong>
+                  <span>Officielt Rejseplanen API 2.0 via din egen accessId</span>
+                </span>
+              </label>
+              <label class="source-option">
+                <input type="radio" name="data-source" id="source-demo" value="demo">
+                <span class="source-card">
+                  <strong>Demo-data</strong>
+                  <span>Viser simulerede busafgange ved din GPS-position til test</span>
                 </span>
               </label>
             </div>
 
             <div class="api-key-box" id="api-key-box">
-              <label for="input-api-key">Rejseplanen Access ID (<code>accessId</code>)</label>
+              <label for="input-api-key">Valgfri Rejseplanen API 2.0 Access ID (<code>accessId</code>)</label>
               <div class="input-row">
                 <input type="password" id="input-api-key" placeholder="Indsæt Rejseplanen accessId" autocomplete="off">
                 <button type="button" class="btn-secondary" id="btn-save-key">Gem</button>
               </div>
               <p class="help-text">
-                Gratis API-nøgle (50.000 kald/md) kan oprettes på
+                Kun nødvendig hvis du vælger <strong>Rejseplanen API 2.0</strong>. Gratis nøgle (50.000 kald/md) kan oprettes på
                 <a href="https://labs.rejseplanen.dk" target="_blank" rel="noopener noreferrer">labs.rejseplanen.dk</a>.
                 Nøglen gemmes kun lokalt i din browser.
               </p>

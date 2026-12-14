@@ -3,8 +3,10 @@
 
   const MAX_RADIUS_METERS = 50;
   const MAX_MINUTES_AHEAD = 20;
-  // Rejseplanen API 2.0 product bitmask: 32 (Bus) + 64 (ExpressBus / X-bus) + 128 (NightBus)
+  const REJSEPLAN_GATE_URL = 'https://www.rejseplan.dk/gate';
+  // HAFAS product bitmask: 32 (Bus / Bybus) + 64 (X-bus / Ekspresbus / S-bus) + 128 (Natbus)
   const BUS_PRODUCTS_BITMASK = 224;
+  const BUS_PRODUCT_CLASSES = new Set([32, 64, 128]);
   const TICK_INTERVAL_MS = 10_000;
   const AUTO_REFRESH_MS = 60_000;
 
@@ -14,12 +16,35 @@
     source: 'afgange_data_source',
   };
 
+  // Preset areas on Aalborg Busterminal (centroids covering all bays within 50 m)
+  const PRESET_AREAS = {
+    'aalborg-a': {
+      id: 'aalborg-a',
+      label: 'Aalborg Busterminal — Perron afsnit A',
+      lat: 57.04320,
+      lon: 9.91837,
+    },
+    'aalborg-b': {
+      id: 'aalborg-b',
+      label: 'Aalborg Busterminal — Perron afsnit B',
+      lat: 57.04209,
+      lon: 9.91786,
+    },
+    'aalborg-c': {
+      id: 'aalborg-c',
+      label: 'Aalborg Busterminal — Perron afsnit C',
+      lat: 57.04139,
+      lon: 9.91883,
+    },
+  };
+
   // Application State
   const state = {
-    source: localStorage.getItem(STORAGE_KEYS.source) || 'demo',
+    source: localStorage.getItem(STORAGE_KEYS.source) || 'live',
     apiKey: localStorage.getItem(STORAGE_KEYS.apiKey) || '',
     hasServerProxy: false,
     hasServerKey: false,
+    activePresetId: null,
     coords: null, // { lat, lon, accuracy, label, isGps }
     stops: [],
     departures: [],
@@ -45,6 +70,7 @@
     lastUpdated: document.getElementById('last-updated'),
     sourceDemo: document.getElementById('source-demo'),
     sourceLive: document.getElementById('source-live'),
+    sourceApi2: document.getElementById('source-api2'),
     apiKeyBox: document.getElementById('api-key-box'),
     inputApiKey: document.getElementById('input-api-key'),
     btnSaveKey: document.getElementById('btn-save-key'),
@@ -60,6 +86,7 @@
     btnOpenPresets: document.getElementById('btn-open-presets'),
     stopsCountLabel: document.getElementById('stops-count-label'),
     stopsList: document.getElementById('stops-list'),
+    presetButtons: Array.from(document.querySelectorAll('[data-preset-id]')),
   };
 
   // =========================================================================
@@ -96,35 +123,114 @@
     });
   }
 
-  function parseRejseplanenDateTime(dateStr, timeStr) {
+  function getCopenhagenOffsetMs(utcMs) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Copenhagen',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date(utcMs));
+
+    const map = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
+    const asCphUtcMs = Date.UTC(
+      map.year,
+      map.month - 1,
+      map.day,
+      map.hour % 24,
+      map.minute,
+      map.second
+    );
+    return asCphUtcMs - utcMs;
+  }
+
+  function parseHafasDateTimeMs(dateStr, timeStr) {
+    if (!dateStr || !timeStr) return null;
+    const d = String(dateStr).trim();
+    const t = String(timeStr).trim();
+    if (d.length < 8 || t.length < 6) return null;
+
+    const year = Number(d.slice(0, 4));
+    const month = Number(d.slice(4, 6));
+    const day = Number(d.slice(6, 8));
+    const dayOffset = t.length > 6 ? Number(t.slice(0, -6)) : 0;
+    const hour = Number(t.slice(-6, -4));
+    const minute = Number(t.slice(-4, -2));
+    const second = Number(t.slice(-2));
+
+    if ([year, month, day, dayOffset, hour, minute, second].some((n) => !Number.isFinite(n))) {
+      return null;
+    }
+
+    const utcGuessMs = Date.UTC(year, month - 1, day + dayOffset, hour, minute, second);
+    const firstOffset = getCopenhagenOffsetMs(utcGuessMs);
+    const adjustedMs = utcGuessMs - firstOffset;
+    const secondOffset = getCopenhagenOffsetMs(adjustedMs);
+    return utcGuessMs - secondOffset;
+  }
+
+  function parseApi2DateTimeMs(dateStr, timeStr) {
     if (!dateStr || !timeStr) return null;
     const dateParts = String(dateStr).split('-').map(Number);
     const timeParts = String(timeStr).split(':').map(Number);
     if (dateParts.length !== 3 || timeParts.length < 2) return null;
     const [year, month, day] = dateParts;
     const [hour, minute, second = 0] = timeParts;
-    const d = new Date(year, month - 1, day, hour, minute, second);
-    return Number.isNaN(d.getTime()) ? null : d;
+    if ([year, month, day, hour, minute, second].some((n) => !Number.isFinite(n))) {
+      return null;
+    }
+    const utcGuessMs = Date.UTC(year, month - 1, day, hour, minute, second);
+    const firstOffset = getCopenhagenOffsetMs(utcGuessMs);
+    const adjustedMs = utcGuessMs - firstOffset;
+    const secondOffset = getCopenhagenOffsetMs(adjustedMs);
+    return utcGuessMs - secondOffset;
   }
 
-  function cleanBusLine(dep) {
+  function cleanApi2BusLine(dep) {
     const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
     const candidate = product.line || product.displayNumber || product.num || dep.name || '';
     const cleaned = String(candidate)
-      .replace(/^(X\s*Bus|Eks\.?bus|Ekspresbus|Bybus|Natbus|Telebus|Bus)\s+/i, '')
+      .replace(/^(X\s*Bus|Eks\.?bus|Ekspresbus|Bybus|Natbus|Telebus|Flexbus|Bus)\s+/i, '')
       .trim();
     return cleaned || String(dep.name || '?').trim();
   }
 
-  function isBusDeparture(dep) {
+  function isApi2BusDeparture(dep) {
     const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
     const cat = String(product.catOut || product.catOutS || dep.type || '').toUpperCase();
     const cls = Number(product.cls);
-    if (!Number.isNaN(cls) && [32, 64, 128].includes(cls)) return true;
+    if (!Number.isNaN(cls) && BUS_PRODUCT_CLASSES.has(cls)) return true;
     if (/BUS|EXB|NB|TB|X-BUS/i.test(cat)) return true;
     if (/BUS/i.test(String(dep.name || ''))) return true;
     if (/^(IC|ICL|RE|S|M|LET|F|TOG|LYN|REG)$/i.test(cat)) return false;
     return true;
+  }
+
+  function cleanHafasBusLine(prod) {
+    if (!prod) return '?';
+    const ctx = prod.prodCtx || {};
+    const candidate = prod.nameS || ctx.line || prod.number || prod.name || ctx.name || '';
+    const cleaned = String(candidate)
+      .replace(/^(X\s*Bus|Eks\.?bus|Ekspresbus|Bybus|Natbus|Telebus|Flexbus|Bus)\s+/i, '')
+      .trim();
+    return cleaned || String(prod.name || '?').trim();
+  }
+
+  function isBusProduct(prod) {
+    if (!prod) return false;
+    const cls = Number(prod.cls);
+    if (Number.isFinite(cls) && BUS_PRODUCT_CLASSES.has(cls)) return true;
+
+    const ctx = prod.prodCtx || {};
+    const cat = String(ctx.catOutL || ctx.catOut || ctx.catOutS || '').toUpperCase();
+    const name = String(prod.name || ctx.name || '').toUpperCase();
+    if (/BUS|EXB|NB|TB|X-BUS|BYBUS|NATBUS|FLEXBUS/.test(cat)) return true;
+    if (/BUS/.test(name) && !/TOGBUS/.test(name)) return true;
+    if (/^(IC|ICL|RE|S|S-TOG|M|METRO|LET|LETBANE|F|FÆRGE|TOG|LYN|REG)$/.test(cat.trim())) return false;
+    return false;
   }
 
   function getBusBadgeClass(line) {
@@ -176,11 +282,19 @@
   }
 
   function updateModeUI() {
-    const isLive = state.source === 'live';
-    dom.modeLabel.textContent = isLive ? 'Rejseplanen Live' : 'Demo';
+    const isHafasLive = state.source === 'live';
+    const isApi2Live = state.source === 'api2';
+    const isLive = isHafasLive || isApi2Live;
+
+    dom.modeLabel.textContent = isApi2Live
+      ? 'API 2.0 Live'
+      : isHafasLive
+        ? 'Rejseplanen Live'
+        : 'Demo';
     dom.btnModeIndicator.classList.toggle('is-live', isLive);
+    dom.sourceLive.checked = isHafasLive;
+    dom.sourceApi2.checked = isApi2Live;
     dom.sourceDemo.checked = !isLive;
-    dom.sourceLive.checked = isLive;
     dom.inputApiKey.value = state.apiKey;
   }
 
@@ -193,7 +307,7 @@
   }
 
   // =========================================================================
-  // Data Fetching: Demo Mode & Rejseplanen API 2.0
+  // Data Fetching: Demo Mode & Rejseplanen HAFAS (Live, keyless)
   // =========================================================================
 
   function generateDemoData(lat, lon) {
@@ -270,15 +384,16 @@
     };
   }
 
-  async function fetchFromServerProxy(lat, lon) {
+  async function fetchFromServerProxy(lat, lon, provider = 'hafas') {
     const params = new URLSearchParams({
       lat: String(lat),
       lon: String(lon),
       radius: String(MAX_RADIUS_METERS),
       duration: String(MAX_MINUTES_AHEAD),
+      provider,
     });
     const headers = {};
-    if (state.apiKey) {
+    if (provider === 'api2' && state.apiKey) {
       headers['X-Rejseplanen-Key'] = state.apiKey;
     }
 
@@ -290,9 +405,179 @@
     return data;
   }
 
+  async function callHafasGate(svcReqL) {
+    const payload = {
+      id: `afg${Date.now().toString(36)}`,
+      ver: '1.96',
+      lang: 'da',
+      auth: { type: 'AID', aid: 'nextgen' },
+      client: { id: 'HAFAS', type: 'WEB', name: 'Rejseplan', l: 'vs_webapp' },
+      svcReqL,
+    };
+
+    const response = await fetch(REJSEPLAN_GATE_URL, {
+      method: 'POST',
+      headers: {
+        accept: '*/*',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Rejseplanen svarede med HTTP ${response.status}.`);
+    }
+
+    const data = await response.json();
+    if (data.err && data.err !== 'OK') {
+      throw new Error(`Rejseplanen API-fejl (${data.err}): ${data.errTxt || 'Ukendt fejl'}`);
+    }
+    return data;
+  }
+
   async function fetchDirectlyFromRejseplanen(lat, lon) {
+    const searchRadius = MAX_RADIUS_METERS + 40;
+    const locData = await callHafasGate([
+      {
+        meth: 'LocGeoPos',
+        req: {
+          ring: {
+            cCrd: { x: Math.round(lon * 1e6), y: Math.round(lat * 1e6) },
+            maxDist: searchRadius,
+          },
+          getStops: true,
+          getPOIs: false,
+          maxLoc: 25,
+          locFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
+        },
+        id: '0',
+      },
+    ]);
+
+    const locSvc = (locData.svcResL || [])[0] || {};
+    if (locSvc.err && locSvc.err !== 'OK') {
+      if (locSvc.err === 'LOCATION' || locSvc.err === 'NO_MATCH') {
+        return { stops: [], departures: [] };
+      }
+      throw new Error(`Kunne ikke finde stoppesteder (${locSvc.err}): ${locSvc.errTxt || 'Ukendt fejl'}`);
+    }
+
+    const rawLocs = (locSvc.res && locSvc.res.locL) || [];
+    const seenStopIds = new Set();
+    const stops = rawLocs
+      .filter((loc) => loc && (loc.extId || loc.lid))
+      .map((loc) => {
+        const sLat = loc.crd && Number.isFinite(loc.crd.y) ? loc.crd.y / 1e6 : NaN;
+        const sLon = loc.crd && Number.isFinite(loc.crd.x) ? loc.crd.x / 1e6 : NaN;
+        const computedDist = !Number.isNaN(sLat) && !Number.isNaN(sLon)
+          ? haversineMeters(lat, lon, sLat, sLon)
+          : Number(loc.dist);
+        const apiDist = Number(loc.dist);
+        const dist = Number.isFinite(apiDist) && Number.isFinite(computedDist)
+          ? Math.min(apiDist, computedDist)
+          : Number.isFinite(computedDist) ? computedDist : apiDist;
+
+        return {
+          id: String(loc.extId || loc.lid),
+          lid: loc.lid || '',
+          name: loc.name || 'Ukendt stoppested',
+          lat: sLat,
+          lon: sLon,
+          dist,
+        };
+      })
+      .filter((s) => {
+        if (!Number.isFinite(s.dist) || s.dist > MAX_RADIUS_METERS) return false;
+        if (seenStopIds.has(s.id)) return false;
+        seenStopIds.add(s.id);
+        return true;
+      })
+      .sort((a, b) => a.dist - b.dist);
+
+    if (stops.length === 0) {
+      return { stops: [], departures: [] };
+    }
+
+    const boardRequests = stops.map((stop, idx) => ({
+      meth: 'StationBoard',
+      req: {
+        type: 'DEP',
+        stbLoc: stop.lid
+          ? { lid: stop.lid, extId: stop.id, name: stop.name, type: 'S' }
+          : { extId: stop.id, name: stop.name, type: 'S' },
+        dur: MAX_MINUTES_AHEAD,
+        maxJny: 200,
+        jnyFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
+      },
+      id: String(idx),
+    }));
+
+    const boardData = await callHafasGate(boardRequests);
+    const seenDepIds = new Set();
+    const departures = [];
+
+    for (const svcRes of boardData.svcResL || []) {
+      if (!svcRes || (svcRes.err && svcRes.err !== 'OK')) continue;
+      const stop = stops[Number(svcRes.id)];
+      if (!stop) continue;
+
+      const resObj = svcRes.res || {};
+      const prodL = (resObj.common && resObj.common.prodL) || [];
+      const locL = (resObj.common && resObj.common.locL) || [];
+      const jnyL = resObj.jnyL || [];
+
+      for (let idx = 0; idx < jnyL.length; idx++) {
+        const jny = jnyL[idx];
+        if (!jny) continue;
+
+        const stbStop = jny.stbStop || {};
+        const stopLoc = typeof stbStop.locX === 'number' ? locL[stbStop.locX] : null;
+
+        // Ignore meta-station expansions for stops outside our matched 50 m stop
+        if (stopLoc && stopLoc.extId && String(stopLoc.extId) !== stop.id) {
+          continue;
+        }
+
+        const prodIdx = typeof stbStop.dProdX === 'number' ? stbStop.dProdX : jny.prodX;
+        const prod = typeof prodIdx === 'number' ? prodL[prodIdx] : null;
+        if (!isBusProduct(prod)) continue;
+
+        const scheduledMs = parseHafasDateTimeMs(jny.date, stbStop.dTimeS);
+        const rtMs = parseHafasDateTimeMs(jny.date, stbStop.dTimeR);
+        const effectiveMs = rtMs || scheduledMs;
+        if (!effectiveMs) continue;
+
+        const depKey = `${stop.id}-${jny.jid || idx}-${stbStop.dTimeS || ''}`;
+        if (seenDepIds.has(depKey)) continue;
+        seenDepIds.add(depKey);
+
+        const delayMin = scheduledMs && rtMs
+          ? Math.round((rtMs - scheduledMs) / 60_000)
+          : 0;
+
+        departures.push({
+          id: depKey,
+          line: cleanHafasBusLine(prod),
+          direction: jny.dirTxt || 'Ukendt retning',
+          stopName: (stopLoc && stopLoc.name) || stop.name,
+          stopDist: stop.dist,
+          scheduledMs: scheduledMs || effectiveMs,
+          effectiveMs,
+          delayMin,
+          cancelled: Boolean(stbStop.dCncl || jny.isCncl),
+        });
+      }
+    }
+
+    return {
+      stops: stops.map(({ lid, ...rest }) => rest),
+      departures,
+    };
+  }
+
+  async function fetchDirectlyFromRejseplanenApi2(lat, lon) {
     if (!state.apiKey) {
-      throw new Error('Indtast din Rejseplanen API 2.0 nøgle (accessId) under Indstillinger for at hente live afgange.');
+      throw new Error('Indtast din Rejseplanen API 2.0 nøgle (accessId) under Indstillinger, eller vælg "Rejseplanen Live (uden API-nøgle)".');
     }
 
     const base = 'https://www.rejseplanen.dk/api';
@@ -309,7 +594,7 @@
 
     const stopsRes = await fetch(`${base}/location.nearbystops?${stopsParams.toString()}`);
     if (!stopsRes.ok) {
-      throw new Error(`Rejseplanen svarede med HTTP ${stopsRes.status}. Tjek din API-nøgle.`);
+      throw new Error(`Rejseplanen API 2.0 svarede med HTTP ${stopsRes.status}. Tjek din API-nøgle.`);
     }
     const stopsJson = await stopsRes.json();
     const rawItems = stopsJson.stopLocationOrCoordLocation || [];
@@ -356,25 +641,25 @@
       const list = Array.isArray(rawDeps) ? rawDeps : [rawDeps];
 
       return list
-        .filter((dep) => dep && isBusDeparture(dep))
+        .filter((dep) => dep && isApi2BusDeparture(dep))
         .map((dep, idx) => {
-          const schedDate = parseRejseplanenDateTime(dep.date, dep.time);
-          const rtDate = parseRejseplanenDateTime(dep.rtDate || dep.date, dep.rtTime);
-          const effectiveDate = rtDate || schedDate;
-          if (!effectiveDate) return null;
+          const scheduledMs = parseApi2DateTimeMs(dep.date, dep.time);
+          const rtMs = parseApi2DateTimeMs(dep.rtDate || dep.date, dep.rtTime);
+          const effectiveMs = rtMs || scheduledMs;
+          if (!effectiveMs) return null;
 
-          const delayMin = schedDate && rtDate
-            ? Math.round((rtDate.getTime() - schedDate.getTime()) / 60_000)
+          const delayMin = scheduledMs && rtMs
+            ? Math.round((rtMs - scheduledMs) / 60_000)
             : 0;
 
           return {
             id: `${stop.id}-${dep.JourneyDetailRef?.ref || idx}-${dep.time}`,
-            line: cleanBusLine(dep),
+            line: cleanApi2BusLine(dep),
             direction: dep.direction || 'Ukendt retning',
             stopName: dep.stop || stop.name,
             stopDist: stop.dist,
-            scheduledMs: schedDate ? schedDate.getTime() : effectiveDate.getTime(),
-            effectiveMs: effectiveDate.getTime(),
+            scheduledMs: scheduledMs || effectiveMs,
+            effectiveMs,
             delayMin,
             cancelled: Boolean(dep.cancelled),
           };
@@ -408,13 +693,20 @@
       if (state.source === 'demo') {
         result = generateDemoData(lat, lon);
         showNotice(
-          'Demo-tilstand viser simulerede busafgange ved din GPS-position. Skift til Rejseplanen API 2.0 under Indstillinger for rigtige afgange.',
+          'Demo-tilstand viser simulerede busafgange ved din GPS-position. Skift til Rejseplanen Live under Indstillinger for rigtige realtidsafgange.',
           'info'
         );
+      } else if (state.source === 'api2') {
+        showNotice('');
+        if (state.hasServerProxy) {
+          result = await fetchFromServerProxy(lat, lon, 'api2');
+        } else {
+          result = await fetchDirectlyFromRejseplanenApi2(lat, lon);
+        }
       } else {
         showNotice('');
         if (state.hasServerProxy) {
-          result = await fetchFromServerProxy(lat, lon);
+          result = await fetchFromServerProxy(lat, lon, 'hafas');
         } else {
           result = await fetchDirectlyFromRejseplanen(lat, lon);
         }
@@ -647,15 +939,27 @@
   // GPS Positioning (with High-Accuracy -> Standard fallback)
   // =========================================================================
 
-  function setPosition({ lat, lon, accuracy = null, label = null, isGps = false }) {
+  function updatePresetButtonsUI() {
+    for (const btn of dom.presetButtons) {
+      const isActive = btn.dataset.presetId === state.activePresetId;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
+  }
+
+  function setPosition({ lat, lon, accuracy = null, label = null, isGps = false, presetId = null }) {
+    state.activePresetId = presetId;
     state.coords = { lat, lon, accuracy, label, isGps };
     dom.locationName.textContent = label || (isGps ? 'Din GPS-position' : 'Manuel GPS-position');
     dom.coordsDisplay.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     dom.gpsAccuracy.textContent = accuracy != null
       ? `±${Math.round(accuracy)} m præcision`
-      : 'Manuel position';
+      : presetId
+        ? 'Forudvalgt område'
+        : 'Manuel position';
     dom.inputLat.value = lat.toFixed(5);
     dom.inputLon.value = lon.toFixed(5);
+    updatePresetButtonsUI();
     refreshDepartures();
   }
 
@@ -773,9 +1077,6 @@
       const cfg = await res.json();
       state.hasServerProxy = Boolean(cfg.proxyAvailable);
       state.hasServerKey = Boolean(cfg.hasServerKey);
-      if (state.hasServerKey && !localStorage.getItem(STORAGE_KEYS.source)) {
-        state.source = 'live';
-      }
     } catch {
       state.hasServerProxy = false;
     }
@@ -798,6 +1099,21 @@
       refreshDepartures();
     });
 
+    for (const btn of dom.presetButtons) {
+      btn.addEventListener('click', () => {
+        const preset = PRESET_AREAS[btn.dataset.presetId];
+        if (!preset) return;
+        state.demoAnchorMs = Date.now();
+        setPosition({
+          lat: preset.lat,
+          lon: preset.lon,
+          label: preset.label,
+          isGps: false,
+          presetId: preset.id,
+        });
+      });
+    }
+
     const handleSourceChange = (sourceValue) => {
       state.source = sourceValue;
       localStorage.setItem(STORAGE_KEYS.source, sourceValue);
@@ -813,10 +1129,17 @@
       if (dom.sourceLive.checked) handleSourceChange('live');
     });
 
+    dom.sourceApi2.addEventListener('change', () => {
+      if (dom.sourceApi2.checked) handleSourceChange('api2');
+    });
+
     dom.btnSaveKey.addEventListener('click', () => {
       state.apiKey = dom.inputApiKey.value.trim();
       localStorage.setItem(STORAGE_KEYS.apiKey, state.apiKey);
       if (state.apiKey) {
+        state.source = 'api2';
+        localStorage.setItem(STORAGE_KEYS.source, 'api2');
+      } else if (state.source === 'api2' && !state.hasServerKey) {
         state.source = 'live';
         localStorage.setItem(STORAGE_KEYS.source, 'live');
       }
