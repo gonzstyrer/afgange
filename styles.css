@@ -857,7 +857,7 @@ input:focus {
 }
 
 .departure-row.is-next {
-  padding: 17px 18px;
+  padding: 16px 16px;
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
 }
@@ -893,12 +893,6 @@ input:focus {
   background-color: var(--bus-std-bg);
   color: var(--bus-std-fg);
   flex-shrink: 0;
-}
-
-.departure-row.is-next .bus-badge {
-  min-width: 72px;
-  height: 48px;
-  font-size: 1.18rem;
 }
 
 .bus-badge.type-x {
