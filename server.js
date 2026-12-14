@@ -13,8 +13,11 @@ const REJSEPLANEN_API2_BASE = 'https://www.rejseplanen.dk/api';
 // Product bitmask: 32 (Bus / Bybus) + 64 (X-bus / Ekspresbus / S-bus) + 128 (Natbus)
 const BUS_PRODUCTS_BITMASK = 224;
 const BUS_PRODUCT_CLASSES = new Set([32, 64, 128]);
-const MAX_RADIUS_METERS = 50;
-const MAX_DURATION_MINUTES = 20;
+const DEFAULT_RADIUS_METERS = 50;
+const MAX_ALLOWED_RADIUS_METERS = 2000;
+const DEFAULT_DURATION_MINUTES = 20;
+const MAX_ALLOWED_DURATION_MINUTES = 180;
+const MAX_STOPS_FOR_BOARDS = 20;
 
 const HAFAS_HEADERS = {
   accept: '*/*',
@@ -221,7 +224,8 @@ async function callHafasGate(svcReqL) {
 async function fetchHafasDepartures(lat, lon, radius, duration) {
   // Query HAFAS with a wider walking-distance buffer because LocGeoPos filters by
   // routed walking distance, then apply strict <= radius Haversine filtering below.
-  const searchRadius = radius + 40;
+  const searchRadius = radius + Math.min(120, Math.max(40, Math.round(radius * 0.4)));
+  const maxLoc = Math.min(50, Math.max(25, Math.ceil(radius / 10)));
   const locData = await callHafasGate([
     {
       meth: 'LocGeoPos',
@@ -232,7 +236,7 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
         },
         getStops: true,
         getPOIs: false,
-        maxLoc: 25,
+        maxLoc,
         locFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
       },
       id: '0',
@@ -283,8 +287,11 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
     return { stops: [], departures: [] };
   }
 
+  const stopsToQuery = stops.slice(0, MAX_STOPS_FOR_BOARDS);
+  const maxJny = duration > 30 ? 300 : 200;
+
   // Batch all StationBoard requests into a single HAFAS HTTP request
-  const boardRequests = stops.map((stop, idx) => ({
+  const boardRequests = stopsToQuery.map((stop, idx) => ({
     meth: 'StationBoard',
     req: {
       type: 'DEP',
@@ -292,7 +299,7 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
         ? { lid: stop.lid, extId: stop.id, name: stop.name, type: 'S' }
         : { extId: stop.id, name: stop.name, type: 'S' },
       dur: duration,
-      maxJny: 200,
+      maxJny,
       jnyFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
     },
     id: String(idx),
@@ -305,7 +312,7 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
 
   for (const svcRes of boardData.svcResL || []) {
     if (!svcRes || (svcRes.err && svcRes.err !== 'OK')) continue;
-    const stop = stops[Number(svcRes.id)];
+    const stop = stopsToQuery[Number(svcRes.id)];
     if (!stop) continue;
 
     const resObj = svcRes.res || {};
@@ -382,7 +389,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
     originCoordLong: lon.toFixed(6),
     r: String(radius),
     products: String(BUS_PRODUCTS_BITMASK),
-    maxNo: '15',
+    maxNo: '30',
     format: 'json',
     lang: 'da',
   });
@@ -426,13 +433,13 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
 
   const nowMs = Date.now();
   const boardResults = await Promise.all(
-    stops.map(async (stop) => {
+    stops.slice(0, MAX_STOPS_FOR_BOARDS).map(async (stop) => {
       const boardParams = new URLSearchParams({
         accessId: apiKey,
         id: stop.id,
         duration: String(duration),
         products: String(BUS_PRODUCTS_BITMASK),
-        maxJourneys: '30',
+        maxJourneys: String(duration > 30 ? 60 : 30),
         format: 'json',
         lang: 'da',
       });
@@ -497,8 +504,14 @@ function sendJson(res, statusCode, payload) {
 async function handleDeparturesApi(req, res, searchParams) {
   const lat = Number(searchParams.get('lat'));
   const lon = Number(searchParams.get('lon'));
-  const radius = Math.min(MAX_RADIUS_METERS, Math.max(1, Number(searchParams.get('radius')) || MAX_RADIUS_METERS));
-  const duration = Math.min(MAX_DURATION_MINUTES, Math.max(1, Number(searchParams.get('duration')) || MAX_DURATION_MINUTES));
+  const radius = Math.min(
+    MAX_ALLOWED_RADIUS_METERS,
+    Math.max(10, Number(searchParams.get('radius')) || DEFAULT_RADIUS_METERS)
+  );
+  const duration = Math.min(
+    MAX_ALLOWED_DURATION_MINUTES,
+    Math.max(5, Number(searchParams.get('duration')) || DEFAULT_DURATION_MINUTES)
+  );
   const provider = (searchParams.get('provider') || 'hafas').toLowerCase();
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {

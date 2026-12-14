@@ -90,10 +90,39 @@
           </button>
         </div>
 
-        <div class="constraints-row" aria-label="Aktive regler">
-          <span class="constraint-tag">Radius: <strong>50 m</strong></span>
-          <span class="constraint-tag">Maks: <strong>20 min</strong></span>
-          <span class="constraint-tag">Sorteret: <strong>Næste øverst</strong></span>
+        <div class="constraints-row" aria-label="Aktive søgefiltre og sortering">
+          <label class="constraint-tag is-control" for="select-radius">
+            <span>Radius:</span>
+            <select id="select-radius" class="constraint-select" aria-label="Vælg søgeradius">
+              <option value="25">25 m</option>
+              <option value="50" selected>50 m</option>
+              <option value="100">100 m</option>
+              <option value="150">150 m</option>
+              <option value="250">250 m</option>
+              <option value="500">500 m</option>
+              <option value="1000">1000 m</option>
+            </select>
+          </label>
+          <label class="constraint-tag is-control" for="select-duration">
+            <span>Maks:</span>
+            <select id="select-duration" class="constraint-select" aria-label="Vælg maks minutter frem">
+              <option value="10">10 min</option>
+              <option value="15">15 min</option>
+              <option value="20" selected>20 min</option>
+              <option value="30">30 min</option>
+              <option value="45">45 min</option>
+              <option value="60">60 min</option>
+              <option value="90">90 min</option>
+              <option value="120">120 min</option>
+            </select>
+          </label>
+          <label class="constraint-tag is-control" for="select-sort">
+            <span>Sorteret:</span>
+            <select id="select-sort" class="constraint-select" aria-label="Vælg sortering">
+              <option value="time" selected>Næste øverst</option>
+              <option value="platform">Perron nr.</option>
+            </select>
+          </label>
           <span class="updated-at" id="last-updated">Ikke opdateret endnu</span>
         </div>
       </section>
@@ -203,7 +232,7 @@
       <section class="board-section" aria-label="Kommende busafgange inden for 50 meter">
         <div class="section-heading">
           <h2>Kommende busser <span class="count-pill" id="departure-count">0</span></h2>
-          <span class="section-hint">Inden for 50 m · 0–20 min</span>
+          <span class="section-hint" id="board-hint">Inden for 50 m · 0–20 min</span>
         </div>
 
         <ol class="departures-list" id="departures-list" aria-live="polite">
@@ -225,10 +254,10 @@
         </div>
       </section>
 
-      <!-- Detected Stops Within 50m -->
-      <section class="stops-section" id="stops-section" aria-label="Stoppesteder inden for 50 meter">
+      <!-- Detected Stops Within Radius -->
+      <section class="stops-section" id="stops-section" aria-label="Stoppesteder inden for valgt radius">
         <div class="section-heading">
-          <h2>Stoppesteder inden for 50 m</h2>
+          <h2 id="stops-heading">Stoppesteder inden for 50 m</h2>
           <span class="section-hint" id="stops-count-label">0 fundet</span>
         </div>
         <ul class="stops-list" id="stops-list"></ul>
@@ -236,7 +265,7 @@
     </main>
 
     <footer class="app-footer">
-      <p>Viser kun busafgange fra stoppesteder ≤ 50 m væk og maks 20 min frem. Nedtælling opdateres automatisk hvert 10. sekund.</p>
+      <p id="footer-summary">Viser kun busafgange fra stoppesteder ≤ 50 m væk og maks 20 min frem. Nedtælling opdateres automatisk hvert 10. sekund.</p>
     </footer>
   </div>
 

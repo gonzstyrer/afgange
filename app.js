@@ -1,8 +1,11 @@
 (() => {
   'use strict';
 
-  const MAX_RADIUS_METERS = 50;
-  const MAX_MINUTES_AHEAD = 20;
+  const DEFAULT_RADIUS_METERS = 50;
+  const DEFAULT_MINUTES_AHEAD = 20;
+  const MAX_STOPS_FOR_BOARDS = 20;
+  const ALLOWED_RADII = [25, 50, 100, 150, 250, 500, 1000];
+  const ALLOWED_DURATIONS = [10, 15, 20, 30, 45, 60, 90, 120];
   const REJSEPLAN_GATE_URL = 'https://www.rejseplan.dk/gate';
   // HAFAS product bitmask: 32 (Bus / Bybus) + 64 (X-bus / Ekspresbus / S-bus) + 128 (Natbus)
   const BUS_PRODUCTS_BITMASK = 224;
@@ -14,7 +17,20 @@
     theme: 'afgange_theme',
     apiKey: 'afgange_rejseplanen_key',
     source: 'afgange_data_source',
+    radius: 'afgange_radius_meters',
+    duration: 'afgange_duration_minutes',
+    sort: 'afgange_sort_mode',
   };
+
+  function readSavedNumber(key, allowed, fallback) {
+    const val = Number(localStorage.getItem(key));
+    return allowed.includes(val) ? val : fallback;
+  }
+
+  function readSavedSort() {
+    const val = localStorage.getItem(STORAGE_KEYS.sort);
+    return val === 'platform' ? 'platform' : 'time';
+  }
 
   // Preset areas on Aalborg Busterminal (centroids covering all bays within 50 m)
   const PRESET_AREAS = {
@@ -23,18 +39,21 @@
       label: 'Aalborg Busterminal — Perron afsnit A',
       lat: 57.04320,
       lon: 9.91837,
+      radius: 50,
     },
     'aalborg-b': {
       id: 'aalborg-b',
       label: 'Aalborg Busterminal — Perron afsnit B',
       lat: 57.04209,
       lon: 9.91786,
+      radius: 50,
     },
     'aalborg-c': {
       id: 'aalborg-c',
       label: 'Aalborg Busterminal — Perron afsnit C',
       lat: 57.04139,
       lon: 9.91883,
+      radius: 50,
     },
   };
 
@@ -42,6 +61,9 @@
   const state = {
     source: localStorage.getItem(STORAGE_KEYS.source) || 'live',
     apiKey: localStorage.getItem(STORAGE_KEYS.apiKey) || '',
+    radius: readSavedNumber(STORAGE_KEYS.radius, ALLOWED_RADII, DEFAULT_RADIUS_METERS),
+    duration: readSavedNumber(STORAGE_KEYS.duration, ALLOWED_DURATIONS, DEFAULT_MINUTES_AHEAD),
+    sort: readSavedSort(),
     hasServerProxy: false,
     hasServerKey: false,
     activePresetId: null,
@@ -67,7 +89,13 @@
     gpsAccuracy: document.getElementById('gps-accuracy'),
     btnLocate: document.getElementById('btn-locate'),
     btnRefresh: document.getElementById('btn-refresh'),
+    selectRadius: document.getElementById('select-radius'),
+    selectDuration: document.getElementById('select-duration'),
+    selectSort: document.getElementById('select-sort'),
     lastUpdated: document.getElementById('last-updated'),
+    boardHint: document.getElementById('board-hint'),
+    stopsHeading: document.getElementById('stops-heading'),
+    footerSummary: document.getElementById('footer-summary'),
     sourceDemo: document.getElementById('source-demo'),
     sourceLive: document.getElementById('source-live'),
     sourceApi2: document.getElementById('source-api2'),
@@ -337,34 +365,36 @@
     const candidateStops = [
       {
         id: 'demo-stop-1',
-        name: 'Stoppested A (Nordgående)',
+        name: 'Stoppested A (Område A2)',
         lat: lat + 0.00014,
         lon: lon + 0.00010,
         routes: [
-          { line: '1A', direction: 'Centrum / Banegården', offsetMin: 2, delayMin: 0 },
-          { line: '14', direction: 'Nordbyen', offsetMin: 6, delayMin: 1 },
-          { line: '200S', direction: 'Station Nord', offsetMin: 13, delayMin: 0 },
-          { line: '1A', direction: 'Centrum / Banegården', offsetMin: 25, delayMin: 0 }, // >20 min excluded
+          { line: '1A', category: 'Bybus', direction: 'Centrum / Banegården', offsetMin: 2, delayMin: 0 },
+          { line: '14', category: 'Bybus', direction: 'Nordbyen', offsetMin: 6, delayMin: 1 },
+          { line: '200S', category: 'Bus', direction: 'Station Nord', offsetMin: 13, delayMin: 0 },
+          { line: '1A', category: 'Bybus', direction: 'Centrum / Banegården', offsetMin: 25, delayMin: 0 },
+          { line: '14', category: 'Bybus', direction: 'Nordbyen', offsetMin: 42, delayMin: 0 },
         ],
       },
       {
         id: 'demo-stop-2',
-        name: 'Stoppested B (Sydgående)',
+        name: 'Stoppested B (Område B1)',
         lat: lat - 0.00031,
         lon: lon - 0.00019,
         routes: [
-          { line: '42', direction: 'Sydhavnen', offsetMin: 4, delayMin: 0 },
-          { line: '910X', direction: 'Rutebilstationen', offsetMin: 11, delayMin: 2 },
-          { line: '42', direction: 'Sydhavnen', offsetMin: 19, delayMin: 0 },
+          { line: '42', category: 'Bus', direction: 'Sydhavnen', offsetMin: 4, delayMin: 0 },
+          { line: '910X', category: 'X Bus', direction: 'Rutebilstationen', offsetMin: 11, delayMin: 2 },
+          { line: '42', category: 'Bus', direction: 'Sydhavnen', offsetMin: 19, delayMin: 0 },
         ],
       },
       {
         id: 'demo-stop-far',
-        name: 'Stoppested C (uden for 50 m)',
+        name: 'Stoppested C (Område C3)',
         lat: lat + 0.00066,
         lon: lon,
         routes: [
-          { line: '18', direction: 'Østbyen', offsetMin: 1, delayMin: 0 },
+          { line: '18', category: 'Bybus', direction: 'Østbyen', offsetMin: 3, delayMin: 0 },
+          { line: '52', category: 'Bus', direction: 'Aars', offsetMin: 14, delayMin: 0 },
         ],
       },
     ].map((stop) => ({
@@ -372,8 +402,9 @@
       dist: haversineMeters(lat, lon, stop.lat, stop.lon),
     }));
 
+    const activeRadius = getEffectiveRadius();
     const stopsInRange = candidateStops
-      .filter((s) => s.dist <= MAX_RADIUS_METERS)
+      .filter((s) => s.dist <= activeRadius)
       .sort((a, b) => a.dist - b.dist);
 
     const departures = [];
@@ -384,6 +415,7 @@
         departures.push({
           id: `${stop.id}-${route.line}-${route.offsetMin}`,
           line: route.line,
+          category: route.category || '',
           direction: route.direction,
           stopName: stop.name,
           stopDist: stop.dist,
@@ -405,8 +437,8 @@
     const params = new URLSearchParams({
       lat: String(lat),
       lon: String(lon),
-      radius: String(MAX_RADIUS_METERS),
-      duration: String(MAX_MINUTES_AHEAD),
+      radius: String(getEffectiveRadius()),
+      duration: String(state.duration),
       provider,
     });
     const headers = {};
@@ -453,7 +485,10 @@
   }
 
   async function fetchDirectlyFromRejseplanen(lat, lon) {
-    const searchRadius = MAX_RADIUS_METERS + 40;
+    const radius = getEffectiveRadius();
+    const duration = state.duration;
+    const searchRadius = radius + Math.min(120, Math.max(40, Math.round(radius * 0.4)));
+    const maxLoc = Math.min(50, Math.max(25, Math.ceil(radius / 10)));
     const locData = await callHafasGate([
       {
         meth: 'LocGeoPos',
@@ -464,7 +499,7 @@
           },
           getStops: true,
           getPOIs: false,
-          maxLoc: 25,
+          maxLoc,
           locFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
         },
         id: '0',
@@ -504,7 +539,7 @@
         };
       })
       .filter((s) => {
-        if (!Number.isFinite(s.dist) || s.dist > MAX_RADIUS_METERS) return false;
+        if (!Number.isFinite(s.dist) || s.dist > radius) return false;
         if (seenStopIds.has(s.id)) return false;
         seenStopIds.add(s.id);
         return true;
@@ -515,15 +550,18 @@
       return { stops: [], departures: [] };
     }
 
-    const boardRequests = stops.map((stop, idx) => ({
+    const stopsToQuery = stops.slice(0, MAX_STOPS_FOR_BOARDS);
+    const maxJny = duration > 30 ? 300 : 200;
+
+    const boardRequests = stopsToQuery.map((stop, idx) => ({
       meth: 'StationBoard',
       req: {
         type: 'DEP',
         stbLoc: stop.lid
           ? { lid: stop.lid, extId: stop.id, name: stop.name, type: 'S' }
           : { extId: stop.id, name: stop.name, type: 'S' },
-        dur: MAX_MINUTES_AHEAD,
-        maxJny: 200,
+        dur: duration,
+        maxJny,
         jnyFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
       },
       id: String(idx),
@@ -535,7 +573,7 @@
 
     for (const svcRes of boardData.svcResL || []) {
       if (!svcRes || (svcRes.err && svcRes.err !== 'OK')) continue;
-      const stop = stops[Number(svcRes.id)];
+      const stop = stopsToQuery[Number(svcRes.id)];
       if (!stop) continue;
 
       const resObj = svcRes.res || {};
@@ -603,13 +641,15 @@
     }
 
     const base = 'https://www.rejseplanen.dk/api';
+    const radius = getEffectiveRadius();
+    const duration = state.duration;
     const stopsParams = new URLSearchParams({
       accessId: state.apiKey,
       originCoordLat: lat.toFixed(6),
       originCoordLong: lon.toFixed(6),
-      r: String(MAX_RADIUS_METERS),
+      r: String(radius),
       products: String(BUS_PRODUCTS_BITMASK),
-      maxNo: '15',
+      maxNo: '30',
       format: 'json',
       lang: 'da',
     });
@@ -639,20 +679,20 @@
           dist,
         };
       })
-      .filter((s) => Number.isFinite(s.dist) && s.dist <= MAX_RADIUS_METERS)
+      .filter((s) => Number.isFinite(s.dist) && s.dist <= radius)
       .sort((a, b) => a.dist - b.dist);
 
     if (stops.length === 0) {
       return { stops: [], departures: [] };
     }
 
-    const boardRequests = stops.map(async (stop) => {
+    const boardRequests = stops.slice(0, MAX_STOPS_FOR_BOARDS).map(async (stop) => {
       const boardParams = new URLSearchParams({
         accessId: state.apiKey,
         id: stop.id,
-        duration: String(MAX_MINUTES_AHEAD),
+        duration: String(duration),
         products: String(BUS_PRODUCTS_BITMASK),
-        maxJourneys: '30',
+        maxJourneys: String(duration > 30 ? 60 : 30),
         format: 'json',
         lang: 'da',
       });
@@ -739,7 +779,7 @@
         }
       }
 
-      state.stops = (result.stops || []).filter((s) => s.dist <= MAX_RADIUS_METERS);
+      state.stops = (result.stops || []).filter((s) => s.dist <= getEffectiveRadius());
       state.departures = result.departures || [];
       state.lastFetchedAt = new Date();
       dom.lastUpdated.textContent = `Opdateret kl. ${formatClock(state.lastFetchedAt)}`;
@@ -772,23 +812,93 @@
   // Filtering, Sorting & Rendering
   // =========================================================================
 
+  function getEffectiveRadius() {
+    if (state.activePresetId && PRESET_AREAS[state.activePresetId]) {
+      return PRESET_AREAS[state.activePresetId].radius;
+    }
+    return state.radius;
+  }
+
+  function updateConstraintsUI() {
+    const activeRadius = getEffectiveRadius();
+    const isPresetRadius = Boolean(state.activePresetId && PRESET_AREAS[state.activePresetId]);
+    dom.selectRadius.value = String(activeRadius);
+    const radiusTag = dom.selectRadius.closest('.constraint-tag');
+    if (radiusTag) {
+      radiusTag.classList.toggle('is-overridden', isPresetRadius);
+      radiusTag.title = isPresetRadius
+        ? `Valgt perron-afsnit bruger fast ${activeRadius} m radius (skift radius for at udvide søgningen)`
+        : '';
+    }
+    dom.selectDuration.value = String(state.duration);
+    dom.selectSort.value = state.sort;
+    dom.boardHint.textContent = `Inden for ${activeRadius} m · 0–${state.duration} min`;
+    dom.stopsHeading.textContent = `Stoppesteder inden for ${activeRadius} m`;
+    dom.footerSummary.textContent =
+      `Viser kun busafgange fra stoppesteder ≤ ${activeRadius} m væk og maks ${state.duration} min frem. Nedtælling opdateres automatisk hvert 10. sekund.`;
+  }
+
+  function parsePlatformSortKey(label) {
+    const text = String(label || '').trim().toUpperCase();
+    if (!text) return { hasPlatform: 1, prefix: '', isUnnumbered: 1, num: Infinity, rest: '' };
+    // Match patterns like "A2", "C9", "B10", or "12"
+    const match = text.match(/^([A-ZÆØÅ]*)\s*(\d+)(.*)$/);
+    if (match) {
+      return {
+        hasPlatform: 0,
+        prefix: match[1] || '',
+        isUnnumbered: 0,
+        num: Number(match[2]),
+        rest: (match[3] || '').trim(),
+      };
+    }
+    // Unnumbered bays like "C / FJERNBUS" sort after numbered bays of the same letter
+    const letterMatch = text.match(/^([A-ZÆØÅ]+)/);
+    return {
+      hasPlatform: 0,
+      prefix: letterMatch ? letterMatch[1] : text,
+      isUnnumbered: 1,
+      num: Infinity,
+      rest: text,
+    };
+  }
+
+  function comparePlatformLabels(aLabel, bLabel) {
+    const a = parsePlatformSortKey(aLabel);
+    const b = parsePlatformSortKey(bLabel);
+    if (a.hasPlatform !== b.hasPlatform) return a.hasPlatform - b.hasPlatform;
+    const prefixCmp = a.prefix.localeCompare(b.prefix, 'da');
+    if (prefixCmp !== 0) return prefixCmp;
+    if (a.isUnnumbered !== b.isUnnumbered) return a.isUnnumbered - b.isUnnumbered;
+    if (a.num !== b.num) return a.num - b.num;
+    return a.rest.localeCompare(b.rest, 'da', { numeric: true });
+  }
+
   function getFilteredSortedDepartures(nowMs = Date.now()) {
     return state.departures
       .map((dep) => {
         const diffMs = dep.effectiveMs - nowMs;
         const minutesUntil = Math.floor(diffMs / 60_000);
+        const platformLabel = extractPlatformLabel(dep.stopName, dep.platform);
         return {
           ...dep,
           diffMs,
           minutesUntil,
+          platformLabel,
         };
       })
       .filter((dep) =>
-        dep.stopDist <= MAX_RADIUS_METERS &&
+        dep.stopDist <= getEffectiveRadius() &&
         dep.diffMs >= -30_000 &&
-        dep.minutesUntil <= MAX_MINUTES_AHEAD
+        dep.minutesUntil <= state.duration
       )
-      .sort((a, b) => a.effectiveMs - b.effectiveMs || a.stopDist - b.stopDist);
+      .sort((a, b) => {
+        if (state.sort === 'platform') {
+          const platCmp = comparePlatformLabels(a.platformLabel, b.platformLabel);
+          if (platCmp !== 0) return platCmp;
+        }
+        return a.effectiveMs - b.effectiveMs || a.stopDist - b.stopDist;
+      });
   }
 
   function renderSkeleton() {
@@ -805,20 +915,21 @@
     dom.departureCount.textContent = String(items.length);
 
     if (items.length === 0) {
+      const activeRadius = getEffectiveRadius();
       dom.departuresList.innerHTML = '';
       dom.emptyState.hidden = false;
       if (!state.coords) {
         dom.emptyTitle.textContent = 'Venter på GPS-position';
         dom.emptyDescription.textContent =
-          'Klik på "Brug min GPS" eller indtast en GPS-position manuelt for at se busafgange inden for 50 meter.';
+          `Klik på "Brug min GPS" eller indtast en GPS-position manuelt for at se busafgange inden for ${activeRadius} meter.`;
       } else if (state.stops.length === 0) {
-        dom.emptyTitle.textContent = 'Ingen busstoppesteder inden for 50 m';
+        dom.emptyTitle.textContent = `Ingen busstoppesteder inden for ${activeRadius} m`;
         dom.emptyDescription.textContent =
-          'Der blev ikke fundet busstoppesteder tættere end 50 meter på den valgte GPS-position.';
+          `Der blev ikke fundet busstoppesteder tættere end ${activeRadius} meter på den valgte GPS-position.`;
       } else {
-        dom.emptyTitle.textContent = 'Ingen busafgange de næste 20 min';
+        dom.emptyTitle.textContent = `Ingen busafgange de næste ${state.duration} min`;
         dom.emptyDescription.textContent =
-          `Der er fundet ${state.stops.length} stoppested(er) inden for 50 m, men ingen busafgange inden for de næste 20 minutter.`;
+          `Der er fundet ${state.stops.length} stoppested(er) inden for ${activeRadius} m, men ingen busafgange inden for de næste ${state.duration} minutter.`;
       }
       return;
     }
@@ -829,7 +940,7 @@
     items.forEach((dep, index) => {
       const li = document.createElement('li');
       const mins = Math.max(0, dep.minutesUntil);
-      const isNext = index === 0;
+      const isNext = state.sort === 'time' && index === 0;
       const isUrgent = mins <= 2 && !dep.cancelled;
       const isSoon = mins > 2 && mins <= 5 && !dep.cancelled;
 
@@ -857,7 +968,7 @@
       destSpan.textContent = `mod ${dep.direction}`;
       direction.append(destSpan);
 
-      const platformLabel = extractPlatformLabel(dep.stopName, dep.platform);
+      const platformLabel = dep.platformLabel;
       if (platformLabel && !String(dep.direction || '').includes(`(${platformLabel})`)) {
         const platformSpan = document.createElement('span');
         platformSpan.className = 'departure-platform';
@@ -950,7 +1061,7 @@
     if (count === 0) {
       const li = document.createElement('li');
       li.className = 'stop-chip';
-      li.textContent = state.coords ? 'Ingen stoppesteder inden for 50 m' : 'Ingen GPS-position valgt endnu';
+      li.textContent = state.coords ? `Ingen stoppesteder inden for ${getEffectiveRadius()} m` : 'Ingen GPS-position valgt endnu';
       dom.stopsList.append(li);
       return;
     }
@@ -999,6 +1110,7 @@
     dom.inputLat.value = lat.toFixed(5);
     dom.inputLon.value = lon.toFixed(5);
     updatePresetButtonsUI();
+    updateConstraintsUI();
     refreshDepartures();
   }
 
@@ -1138,6 +1250,44 @@
       refreshDepartures();
     });
 
+    dom.selectRadius.addEventListener('change', () => {
+      const nextRadius = Number(dom.selectRadius.value);
+      if (!ALLOWED_RADII.includes(nextRadius)) return;
+      state.radius = nextRadius;
+      localStorage.setItem(STORAGE_KEYS.radius, String(nextRadius));
+      if (state.activePresetId) {
+        state.activePresetId = null;
+        updatePresetButtonsUI();
+      }
+      updateConstraintsUI();
+      if (state.coords) {
+        refreshDepartures();
+      } else {
+        renderBoard();
+        renderStops();
+      }
+    });
+
+    dom.selectDuration.addEventListener('change', () => {
+      const nextDuration = Number(dom.selectDuration.value);
+      if (!ALLOWED_DURATIONS.includes(nextDuration)) return;
+      state.duration = nextDuration;
+      localStorage.setItem(STORAGE_KEYS.duration, String(nextDuration));
+      updateConstraintsUI();
+      if (state.coords) {
+        refreshDepartures();
+      } else {
+        renderBoard();
+      }
+    });
+
+    dom.selectSort.addEventListener('change', () => {
+      state.sort = dom.selectSort.value === 'platform' ? 'platform' : 'time';
+      localStorage.setItem(STORAGE_KEYS.sort, state.sort);
+      updateConstraintsUI();
+      renderBoard();
+    });
+
     for (const btn of dom.presetButtons) {
       btn.addEventListener('click', () => {
         const preset = PRESET_AREAS[btn.dataset.presetId];
@@ -1219,6 +1369,7 @@
 
   async function init() {
     initTheme();
+    updateConstraintsUI();
     bindEvents();
     startTimers();
     await detectServerProxy();

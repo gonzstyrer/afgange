@@ -433,6 +433,49 @@ a {
   white-space: nowrap;
 }
 
+.constraint-tag.is-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 10px;
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.constraint-tag.is-control:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-hover);
+}
+
+.constraint-tag.is-control:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.constraint-tag.is-overridden {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.constraint-select {
+  appearance: auto;
+  border: 0;
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 2px 2px 2px 0;
+  cursor: pointer;
+  outline: none;
+}
+
+.constraint-select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .constraint-tag strong {
   color: var(--text-primary);
   font-weight: 700;

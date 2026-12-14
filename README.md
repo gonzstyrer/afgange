@@ -1,13 +1,13 @@
-# Busafgange (50 m / 20 min)
+# Busafgange
 
-Et hurtigt, mobilvenligt website der viser kommende **busafgange** inden for en radius på **50 meter** fra brugerens GPS-position — sorteret med **kortest tid til næste afgang øverst**, vist med `minutter til: xx` og busnummer (fx `974X`), med en øvre grænse på **maks 20 minutter**.
+Et hurtigt, mobilvenligt website der viser kommende **busafgange** omkring brugerens GPS-position (standard **50 meter** og **20 minutter**, begge justerbare) — sorteret efter **kortest tid til næste afgang** eller **perron nr.**, vist med `minutter til: xx`, busnummer (fx `974X`) og perron i parentes (fx `(C9)`).
 
 ## Funktioner
 
-- **50 m GPS-radius**: Finder busstoppesteder via browserens GPS (`Geolocation API`) og filtrerer strengt til `≤ 50 m` (både via Rejseplanen og Haversine-afstand).
-- **Kun busser, maks 20 min**: Viser kun busafgange (bybus, lokalbus, X-bus/ekspresbus/S-bus og natbus) mellem `0` og `20` minutter frem — uden meta-stationer uden for de 50 m.
-- **Sorteret efter kortest tid øverst**: Næste afgang vises altid øverst med `minutter til: xx`, busnummer (fx `974X`), retning, stoppested, afstand i meter samt eventuelle realtidsforsinkelser og aflysninger.
-- **Hurtiggenveje til Aalborg Busterminal**: 3 knapper til **Perron afsnit A** (`A1–A6`), **Perron afsnit B** (`B1–B4`) og **Perron afsnit C** (`C2–C9` + Fjernbus).
+- **Variabel GPS-radius (`25 m – 1000 m`, standard `50 m`)**: Finder busstoppesteder via browserens GPS (`Geolocation API`) og filtrerer strengt til den valgte radius (både via Rejseplanen og Haversine-afstand).
+- **Kun busser, variabel tidshorisont (`10 – 120 min`, standard `20 min`)**: Viser kun busafgange (bybus i gul, regionalbus i grå, X-/S-bus i blå og natbus i mørk) — uden meta-stationer uden for radius.
+- **Valgfri sortering (`Næste øverst` / `Perron nr.`)**: Viser `minutter til: xx`, busnummer, destination inkl. perron i parentes (fx `mod Klitgård (C9)`), stoppested, afstand i meter samt realtidsforsinkelser og aflysninger.
+- **Hurtiggenveje til Aalborg Busterminal**: 3 knapper til **Perron afsnit A** (`A1–A6`), **Perron afsnit B** (`B1–B4`) og **Perron afsnit C** (`C2–C9` + Fjernbus), der automatisk overtrumfer radius til `50 m` og gendanner din egen radius ved skift tilbage til GPS.
 - **Tre datakilder**:
   - **Rejseplanen Live (uden API-nøgle)** *(standard)*: Henter realtidsafgange direkte via Rejseplanens HAFAS-endpoint (`https://www.rejseplan.dk/gate` med `LocGeoPos` + batchet `StationBoard`) — virker både lokalt via `server.js` og direkte i browseren på GitHub Pages.
   - **Rejseplanen API 2.0 (med API-nøgle)**: Valgfri brug af det officielle API 2.0 med din egen `accessId` fra [labs.rejseplanen.dk](https://labs.rejseplanen.dk) (50.000 kald/md).
