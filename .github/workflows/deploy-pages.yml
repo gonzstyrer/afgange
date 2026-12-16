@@ -27,9 +27,11 @@ jobs:
       - name: Klargør filer til GitHub Pages
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js .nojekyll _site/
+          cp index.html styles.css app.js manifest.webmanifest sw.js .nojekyll _site/
+          cp -r icons _site/
           SHORT_SHA="${GITHUB_SHA::8}"
           sed -i "s/styles\.css?v=[^\"']*/styles.css?v=${SHORT_SHA}/g; s/app\.js?v=[^\"']*/app.js?v=${SHORT_SHA}/g" _site/index.html
+          sed -i "s/busafgange-shell-v1/busafgange-shell-${SHORT_SHA}/g" _site/sw.js
 
       - name: Upload Pages-artefakt
         uses: actions/upload-pages-artifact@v4

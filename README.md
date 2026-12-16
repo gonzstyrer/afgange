@@ -13,6 +13,7 @@ Et hurtigt, mobilvenligt website der viser kommende **busafgange** omkring bruge
   - **Rejseplanen API 2.0 (med API-nøgle)**: Valgfri brug af det officielle API 2.0 med din egen `accessId` fra [labs.rejseplanen.dk](https://labs.rejseplanen.dk) (50.000 kald/md).
   - **Demo-tilstand**: Simulerede busafgange ved din GPS-position til test.
 - **Lyst & mørkt tema**: Tilpasset både dagslys og mørke stoppesteder.
+- **Klar til hjemmeskærm (PWA)**: Indeholder `manifest.webmanifest`, app-ikoner (inkl. Android `maskable` og iOS `apple-touch-icon`), service worker samt app-genveje ved langt tryk på ikonet (Perron A, B og C). Åbn siden i Chrome/Safari og vælg **Føj til startskærm** / **Installer app**.
 
 ## Kør lokalt
 

@@ -1,0 +1,55 @@
+{
+  "id": "./",
+  "name": "Busafgange",
+  "short_name": "Busafgange",
+  "description": "Kommende busafgange omkring din GPS-position samt hurtiggenveje til Aalborg Busterminal (Perron A, B og C).",
+  "lang": "da",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#12161c",
+  "theme_color": "#f5b700",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Perron afsnit A",
+      "short_name": "Perron A",
+      "description": "Aalborg Busterminal Område A1–A6",
+      "url": "./?preset=aalborg-a",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Perron afsnit B",
+      "short_name": "Perron B",
+      "description": "Aalborg Busterminal Område B1–B4",
+      "url": "./?preset=aalborg-b",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Perron afsnit C",
+      "short_name": "Perron C",
+      "description": "Aalborg Busterminal Område C2–C9",
+      "url": "./?preset=aalborg-c",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

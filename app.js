@@ -1367,13 +1367,39 @@
     }, AUTO_REFRESH_MS);
   }
 
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator) || window.location.protocol === 'file:') {
+      return;
+    }
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+        console.warn('Service worker registrering sprang over:', err);
+      });
+    });
+  }
+
   async function init() {
     initTheme();
     updateConstraintsUI();
     bindEvents();
     startTimers();
+    registerServiceWorker();
     await detectServerProxy();
     updateModeUI();
+
+    const presetParam = new URLSearchParams(window.location.search).get('preset');
+    if (presetParam && PRESET_AREAS[presetParam]) {
+      const preset = PRESET_AREAS[presetParam];
+      setPosition({
+        lat: preset.lat,
+        lon: preset.lon,
+        label: preset.label,
+        isGps: false,
+        presetId: preset.id,
+      });
+      return;
+    }
+
     locateWithGPS(true);
   }
 
