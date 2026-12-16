@@ -13,6 +13,12 @@ const REJSEPLANEN_API2_BASE = 'https://www.rejseplanen.dk/api';
 // Product bitmask: 32 (Bus / Bybus) + 64 (X-bus / Ekspresbus / S-bus) + 128 (Natbus)
 const BUS_PRODUCTS_BITMASK = 224;
 const BUS_PRODUCT_CLASSES = new Set([32, 64, 128]);
+// API 2.0 bus bitmask adds 256 (Flexbus / Telebus) + 59 min delay lookback + 200 m search buffer
+const API2_BUS_PRODUCTS_BITMASK = 480;
+const API2_BUS_PRODUCT_CLASSES = new Set([32, 64, 128, 256]);
+const DELAY_LOOKBACK_MINUTES = 59;
+const API2_STOP_SEARCH_BUFFER_METERS = 200;
+const DEPARTURE_GRACE_MS = 90_000;
 const DEFAULT_RADIUS_METERS = 50;
 const MAX_ALLOWED_RADIUS_METERS = 2000;
 const DEFAULT_DURATION_MINUTES = 20;
@@ -171,6 +177,23 @@ function isBusProduct(prod) {
   return false;
 }
 
+function formatCopenhagenApi2DateTime(utcMs) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Copenhagen',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(utcMs));
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return {
+    date: `${map.year}-${map.month}-${map.day}`,
+    time: `${map.hour}:${map.minute}`,
+  };
+}
+
 function cleanApi2BusLine(dep) {
   const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
   const candidate = product.line || product.displayNumber || product.num || dep.name || '';
@@ -182,12 +205,12 @@ function cleanApi2BusLine(dep) {
 
 function isApi2BusDeparture(dep) {
   const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
-  const cat = String(product.catOut || product.catOutS || dep.type || '').toUpperCase();
+  const cat = String(product.catOutL || product.catOut || product.catOutS || dep.type || '').toUpperCase();
   const cls = Number(product.cls);
-  if (!Number.isNaN(cls) && BUS_PRODUCT_CLASSES.has(cls)) return true;
-  if (/BUS|EXB|NB|TB|X-BUS/i.test(cat)) return true;
+  if (!Number.isNaN(cls) && API2_BUS_PRODUCT_CLASSES.has(cls)) return true;
+  if (/BUS|EXB|NB|TB|X-BUS|FLEX|TELE/i.test(cat)) return true;
   if (/BUS/i.test(String(dep.name || ''))) return true;
-  if (/^(IC|ICL|RE|S|M|LET|F|TOG|LYN|REG)$/i.test(cat)) return false;
+  if (/^(IC|ICL|RE|S|S-TOG|M|METRO|LET|LETBANE|F|FÆRGE|TOG|LYN|REG)$/i.test(cat.trim())) return false;
   return true;
 }
 
@@ -385,13 +408,14 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
 // =========================================================================
 
 async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
+  const searchRadius = Math.min(10000, radius + API2_STOP_SEARCH_BUFFER_METERS);
   const stopsParams = new URLSearchParams({
     accessId: apiKey,
     originCoordLat: lat.toFixed(6),
     originCoordLong: lon.toFixed(6),
-    r: String(radius),
-    products: String(BUS_PRODUCTS_BITMASK),
-    maxNo: '30',
+    r: String(searchRadius),
+    products: String(API2_BUS_PRODUCTS_BITMASK),
+    maxNo: '50',
     format: 'json',
     lang: 'da',
   });
@@ -408,6 +432,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
   const stopsJson = await stopsRes.json();
   const rawItems = stopsJson.stopLocationOrCoordLocation || [];
 
+  const seenStopIds = new Set();
   const stops = rawItems
     .map((item) => item.StopLocation || item)
     .filter((s) => s && (s.extId || s.id))
@@ -417,7 +442,10 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
       const computedDist = !Number.isNaN(sLat) && !Number.isNaN(sLon)
         ? haversineMeters(lat, lon, sLat, sLon)
         : Number(s.dist);
-      const dist = Number.isFinite(Number(s.dist)) ? Math.min(Number(s.dist), computedDist) : computedDist;
+      const apiDist = Number(s.dist);
+      const dist = Number.isFinite(apiDist) && Number.isFinite(computedDist)
+        ? Math.min(apiDist, computedDist)
+        : Number.isFinite(computedDist) ? computedDist : apiDist;
       return {
         id: String(s.extId || s.id),
         name: s.name || 'Ukendt stoppested',
@@ -426,7 +454,12 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
         dist,
       };
     })
-    .filter((s) => Number.isFinite(s.dist) && s.dist <= radius)
+    .filter((s) => {
+      if (!Number.isFinite(s.dist) || s.dist > radius) return false;
+      if (seenStopIds.has(s.id)) return false;
+      seenStopIds.add(s.id);
+      return true;
+    })
     .sort((a, b) => a.dist - b.dist);
 
   if (stops.length === 0) {
@@ -434,14 +467,20 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
   }
 
   const nowMs = Date.now();
+  const lookback = formatCopenhagenApi2DateTime(nowMs - DELAY_LOOKBACK_MINUTES * 60_000);
+  const queryDuration = Math.min(1439, duration + DELAY_LOOKBACK_MINUTES);
+  const maxJourneys = Math.max(150, queryDuration * 2);
+
   const boardResults = await Promise.all(
     stops.slice(0, MAX_STOPS_FOR_BOARDS).map(async (stop) => {
       const boardParams = new URLSearchParams({
         accessId: apiKey,
         id: stop.id,
-        duration: String(duration),
-        products: String(BUS_PRODUCTS_BITMASK),
-        maxJourneys: String(duration > 30 ? 60 : 30),
+        date: lookback.date,
+        time: lookback.time,
+        duration: String(queryDuration),
+        products: String(API2_BUS_PRODUCTS_BITMASK),
+        maxJourneys: String(maxJourneys),
         format: 'json',
         lang: 'da',
       });
@@ -454,6 +493,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
       const rawDeps = boardJson.Departure || (boardJson.DepartureBoard && boardJson.DepartureBoard.Departure) || [];
       const list = Array.isArray(rawDeps) ? rawDeps : [rawDeps];
 
+      const seenDepIds = new Set();
       return list
         .filter((dep) => dep && isApi2BusDeparture(dep))
         .map((dep, idx) => {
@@ -462,11 +502,15 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
           const effectiveMs = rtMs || scheduledMs;
           if (!effectiveMs) return null;
 
+          const depId = `${stop.id}-${dep.JourneyDetailRef?.ref || idx}-${dep.date || ''}-${dep.time || ''}`;
+          if (seenDepIds.has(depId)) return null;
+          seenDepIds.add(depId);
+
           const delayMin = scheduledMs && rtMs ? Math.round((rtMs - scheduledMs) / 60_000) : 0;
           const product = dep.ProductAtStop || (Array.isArray(dep.Product) ? dep.Product[0] : dep.Product) || {};
           const category = String(product.catOutL || product.catOut || product.catOutS || '').trim();
           return {
-            id: `${stop.id}-${dep.JourneyDetailRef?.ref || idx}-${dep.time}`,
+            id: depId,
             line: cleanApi2BusLine(dep),
             category,
             direction: dep.direction || 'Ukendt retning',
@@ -482,7 +526,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
         .filter((dep) => {
           if (!dep) return false;
           const diffMin = Math.floor((dep.effectiveMs - nowMs) / 60_000);
-          return dep.effectiveMs - nowMs >= -30_000 && diffMin <= duration;
+          return dep.effectiveMs - nowMs >= -DEPARTURE_GRACE_MS && diffMin <= duration;
         });
     })
   );
