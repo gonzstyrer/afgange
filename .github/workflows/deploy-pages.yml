@@ -3,6 +3,8 @@ name: Udgiv Busafgange til GitHub Pages
 on:
   push:
     branches: [ main ]
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -27,11 +29,16 @@ jobs:
       - name: Klargør filer til GitHub Pages
         run: |
           mkdir -p _site
-          cp index.html styles.css app.js manifest.webmanifest sw.js .nojekyll _site/
+          cp index.html styles.css app.js map.js manifest.webmanifest sw.js .nojekyll _site/
           cp -r icons _site/
           SHORT_SHA="${GITHUB_SHA::8}"
           sed -i "s/styles\.css?v=[^\"']*/styles.css?v=${SHORT_SHA}/g; s/app\.js?v=[^\"']*/app.js?v=${SHORT_SHA}/g" _site/index.html
-          sed -i "s/busafgange-shell-v1/busafgange-shell-${SHORT_SHA}/g" _site/sw.js
+          sed -i "s/map\.js?v=[^\"']*/map.js?v=${SHORT_SHA}/g" _site/app.js
+          sed -i "s/busafgange-shell-v2/busafgange-shell-${SHORT_SHA}/g; s/styles\.css?v=[^\"']*/styles.css?v=${SHORT_SHA}/g; s/app\.js?v=[^\"']*/app.js?v=${SHORT_SHA}/g; s/map\.js?v=[^\"']*/map.js?v=${SHORT_SHA}/g" _site/sw.js
+
+      - name: Byg NT-stoppesteder og busruter
+        timeout-minutes: 5
+        run: python3 scripts/build-nt-stops.py --output _site/nt-stops.json --routes-output _site/nt-routes.json
 
       - name: Upload Pages-artefakt
         uses: actions/upload-pages-artifact@v4

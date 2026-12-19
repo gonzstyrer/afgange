@@ -3,6 +3,8 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
+const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -18,6 +20,8 @@ const MAX_ALLOWED_RADIUS_METERS = 2000;
 const DEFAULT_DURATION_MINUTES = 20;
 const MAX_ALLOWED_DURATION_MINUTES = 180;
 const MAX_STOPS_FOR_BOARDS = 20;
+const DELAY_LOOKBACK_MINUTES = 59;
+const DEPARTURE_GRACE_MS = 90_000; // behold afgang 90 sek. efter estimeret tid
 
 const HAFAS_HEADERS = {
   accept: '*/*',
@@ -39,6 +43,37 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
 };
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.css', '.js', '.json', '.webmanifest', '.svg']);
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'geolocation=(self)',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
+
+// Cached Intl.DateTimeFormat instances (avoid per-departure formatter construction)
+const cphOffsetFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Copenhagen',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+const cphApi2Formatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Copenhagen',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 function loadEnvFile() {
   const envPath = path.join(__dirname, '.env');
@@ -79,16 +114,7 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
  * Computes Europe/Copenhagen UTC offset in ms for a given instant.
  */
 function getCopenhagenOffsetMs(utcMs) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Copenhagen',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date(utcMs));
+  const parts = cphOffsetFormatter.formatToParts(new Date(utcMs));
 
   const map = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
   const asCphUtcMs = Date.UTC(
@@ -145,6 +171,15 @@ function parseApi2DateTimeMs(dateStr, timeStr) {
   const [year, month, day] = dateParts;
   const [hour, minute, second = 0] = timeParts;
   return toCopenhagenEpochMs(year, month, day, hour, minute, second);
+}
+
+function formatCopenhagenApi2DateTime(utcMs) {
+  const parts = cphApi2Formatter.formatToParts(new Date(utcMs));
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return {
+    date: `${map.year}-${map.month}-${map.day}`,
+    time: `${map.hour}:${map.minute}`,
+  };
 }
 
 function cleanHafasBusLine(prod) {
@@ -290,7 +325,11 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
   }
 
   const stopsToQuery = stops.slice(0, MAX_STOPS_FOR_BOARDS);
-  const maxJny = duration > 30 ? 300 : 200;
+  const queryStart = formatCopenhagenApi2DateTime(Date.now() - DELAY_LOOKBACK_MINUTES * 60_000);
+  const hafasDate = queryStart.date.replace(/-/g, '');
+  const hafasTime = `${queryStart.time.replace(':', '')}00`;
+  const queryDur = Math.min(1439, duration + DELAY_LOOKBACK_MINUTES);
+  const maxJny = Math.max(250, queryDur * 2);
 
   // Batch all StationBoard requests into a single HAFAS HTTP request
   const boardRequests = stopsToQuery.map((stop, idx) => ({
@@ -300,7 +339,9 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
       stbLoc: stop.lid
         ? { lid: stop.lid, extId: stop.id, name: stop.name, type: 'S' }
         : { extId: stop.id, name: stop.name, type: 'S' },
-      dur: duration,
+      date: hafasDate,
+      time: hafasTime,
+      dur: queryDur,
       maxJny,
       jnyFltrL: [{ type: 'PROD', mode: 'INC', value: String(BUS_PRODUCTS_BITMASK) }],
     },
@@ -344,8 +385,9 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
       const effectiveMs = rtMs || scheduledMs;
       if (!effectiveMs) continue;
 
-      const diffMin = Math.floor((effectiveMs - nowMs) / 60_000);
-      if (effectiveMs - nowMs < -30_000 || diffMin > duration) continue;
+      const diffMs = effectiveMs - nowMs;
+      const minutesUntil = Math.floor(diffMs / 60_000);
+      if (diffMs < -DEPARTURE_GRACE_MS || minutesUntil > duration) continue;
 
       const depKey = `${stop.id}-${jny.jid || idx}-${stbStop.dTimeS || ''}`;
       if (seenDepIds.has(depKey)) continue;
@@ -434,14 +476,19 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
   }
 
   const nowMs = Date.now();
+  const queryStart = formatCopenhagenApi2DateTime(nowMs - DELAY_LOOKBACK_MINUTES * 60_000);
+  const queryDuration = Math.min(1439, duration + DELAY_LOOKBACK_MINUTES);
+  const maxJourneys = Math.max(150, queryDuration * 2);
   const boardResults = await Promise.all(
     stops.slice(0, MAX_STOPS_FOR_BOARDS).map(async (stop) => {
       const boardParams = new URLSearchParams({
         accessId: apiKey,
         id: stop.id,
-        duration: String(duration),
+        date: queryStart.date,
+        time: queryStart.time,
+        duration: String(queryDuration),
         products: String(BUS_PRODUCTS_BITMASK),
-        maxJourneys: String(duration > 30 ? 60 : 30),
+        maxJourneys: String(maxJourneys),
         format: 'json',
         lang: 'da',
       });
@@ -477,12 +524,14 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
             effectiveMs,
             delayMin,
             cancelled: Boolean(dep.cancelled),
+            journeyDetailRef: dep.JourneyDetailRef?.ref || '',
           };
         })
         .filter((dep) => {
           if (!dep) return false;
-          const diffMin = Math.floor((dep.effectiveMs - nowMs) / 60_000);
-          return dep.effectiveMs - nowMs >= -30_000 && diffMin <= duration;
+          const diffMs = dep.effectiveMs - nowMs;
+          const minutesUntil = Math.floor(diffMs / 60_000);
+          return diffMs >= -DEPARTURE_GRACE_MS && minutesUntil <= duration;
         });
     })
   );
@@ -497,6 +546,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -543,13 +593,14 @@ async function handleDeparturesApi(req, res, searchParams) {
   }
 }
 
-function serveStaticFile(req, res, pathname) {
+function serveStaticFile(req, res, url) {
+  const pathname = url.pathname;
   const target = pathname === '/' ? '/index.html' : pathname;
   const resolved = path.resolve(PUBLIC_DIR, `.${target}`);
 
   // Prevent directory traversal outside PUBLIC_DIR
   if (!resolved.startsWith(PUBLIC_DIR + path.sep) && resolved !== path.join(PUBLIC_DIR, 'index.html')) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
@@ -557,22 +608,65 @@ function serveStaticFile(req, res, pathname) {
   // Never serve sensitive files
   const basename = path.basename(resolved);
   if (basename.startsWith('.') || basename === 'server.js' || basename === 'package.json') {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
     return;
   }
 
   fs.readFile(resolved, (err, data) => {
     if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
       return;
     }
+
     const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, {
+    const etag = `W/"${crypto.createHash('sha1').update(data).digest('base64url').slice(0, 16)}"`;
+    const cacheControl = url.searchParams.has('v')
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache';
+
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, {
+        ...SECURITY_HEADERS,
+        ETag: etag,
+        'Cache-Control': cacheControl,
+      });
+      res.end();
+      return;
+    }
+
+    const headers = {
+      ...SECURITY_HEADERS,
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-    });
+      'Cache-Control': cacheControl,
+      ETag: etag,
+      Vary: 'Accept-Encoding',
+    };
+
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    const shouldGzip = COMPRESSIBLE_EXTS.has(ext) && data.length >= 1024 && /\bgzip\b/i.test(acceptEncoding);
+
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers);
+      res.end();
+      return;
+    }
+
+    if (shouldGzip) {
+      zlib.gzip(data, (zipErr, compressed) => {
+        if (zipErr) {
+          res.writeHead(200, headers);
+          res.end(data);
+          return;
+        }
+        res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+        res.end(compressed);
+      });
+      return;
+    }
+
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -593,10 +687,10 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' || req.method === 'HEAD') {
-    return serveStaticFile(req, res, url.pathname);
+    return serveStaticFile(req, res, url);
   }
 
-  res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.writeHead(405, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Method Not Allowed');
 });
 
