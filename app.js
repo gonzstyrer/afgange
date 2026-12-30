@@ -577,7 +577,7 @@ function updateModeUI() {
   const labelText = isApi2Live
     ? 'API 2.0 Live'
     : isHafasLive
-      ? 'Rejseplanen Live'
+      ? 'Ruteplan Live'
       : 'Demo';
 
   dom.modeLabel.textContent = labelText;
@@ -627,7 +627,7 @@ async function ensureMapModule() {
 }
 
 // =========================================================================
-// Data Fetching: Demo Mode, Server Proxy & Rejseplanen Direct (with AbortSignal)
+// Data Fetching: Demo Mode, Server Proxy & Ruteplan Direct (with AbortSignal)
 // =========================================================================
 
 function generateDemoData(lat, lon) {
@@ -749,12 +749,12 @@ async function callHafasGate(svcReqL, signal) {
   });
 
   if (!response.ok) {
-    throw new Error(`Rejseplanen svarede med HTTP ${response.status}.`);
+    throw new Error(`Ruteplan svarede med HTTP ${response.status}.`);
   }
 
   const data = await response.json();
   if (data.err && data.err !== 'OK') {
-    throw new Error(`Rejseplanen API-fejl (${data.err}): ${data.errTxt || 'Ukendt fejl'}`);
+    throw new Error(`Ruteplan API-fejl (${data.err}): ${data.errTxt || 'Ukendt fejl'}`);
   }
   return data;
 }
@@ -922,7 +922,7 @@ async function fetchDirectlyFromRejseplanen(lat, lon, signal) {
 
 async function fetchDirectlyFromRejseplanenApi2(lat, lon, signal) {
   if (!state.apiKey) {
-    throw new Error('Indtast din Rejseplanen API 2.0 nøgle (accessId) under Indstillinger, eller vælg "Rejseplanen Live (uden API-nøgle)".');
+    throw new Error('Indtast din Ruteplan API 2.0 nøgle (accessId) under Indstillinger, eller vælg "Ruteplan Live (uden API-nøgle)".');
   }
 
   const base = 'https://www.rejseplanen.dk/api';
@@ -941,7 +941,7 @@ async function fetchDirectlyFromRejseplanenApi2(lat, lon, signal) {
 
   const stopsRes = await fetch(`${base}/location.nearbystops?${stopsParams.toString()}`, { signal });
   if (!stopsRes.ok) {
-    throw new Error(`Rejseplanen API 2.0 svarede med HTTP ${stopsRes.status}. Tjek din API-nøgle.`);
+    throw new Error(`Ruteplan API 2.0 svarede med HTTP ${stopsRes.status}. Tjek din API-nøgle.`);
   }
   const stopsJson = await stopsRes.json();
   const rawItems = stopsJson.stopLocationOrCoordLocation || [];
@@ -1066,7 +1066,7 @@ async function refreshDepartures({ userInitiated = false } = {}) {
     if (state.source === 'demo') {
       result = generateDemoData(lat, lon);
       showNotice(
-        'Demo-tilstand viser simulerede busafgange ved din GPS-position. Skift til Rejseplanen Live under Indstillinger for rigtige realtidsafgange.',
+        'Demo-tilstand viser simulerede busafgange ved din GPS-position. Skift til Ruteplan Live under Indstillinger for rigtige realtidsafgange.',
         'info'
       );
     } else if (state.source === 'api2') {
@@ -1109,12 +1109,12 @@ async function refreshDepartures({ userInitiated = false } = {}) {
 
     console.error('Fejl ved hentning af busafgange:', err);
     if (err instanceof DOMException && err.name === 'TimeoutError') {
-      showNotice('Forespørgslen til Rejseplanen fik timeout efter 15 sek. Prøv igen.', 'error');
+      showNotice('Forespørgslen til Ruteplan fik timeout efter 15 sek. Prøv igen.', 'error');
     } else {
       const isCorsError = err instanceof TypeError && /fetch|network/i.test(err.message);
       if (isCorsError) {
         showNotice(
-          'Browseren blokerede direkte kald til Rejseplanen (CORS). Start den lokale proxy-server med "npm start" eller brug Demo-tilstand.',
+          'Browseren blokerede direkte kald til Ruteplan (CORS). Start den lokale proxy-server med "npm start" eller brug Demo-tilstand.',
           'error'
         );
       } else {

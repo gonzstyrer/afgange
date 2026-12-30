@@ -5,7 +5,7 @@ Bygger kompakte JSON-filer for hele NT-området (Region Nordjylland):
   - nt-routes.json : buslinjernes ruteforløb (retninger, stoppesteder i rækkefølge og evt. vejgeometri)
 
 Kilder (i prioriteret rækkefølge):
-  1. Rejseplanens officielle åbne GTFS-feed (stops.txt, routes.txt, trips.txt, stop_times.txt, shapes.txt)
+  1. Ruteplans officielle åbne GTFS-feed (stops.txt, routes.txt, trips.txt, stop_times.txt, shapes.txt)
   2. Geofabrik Postpass (PostGIS over OpenStreetMap: postpass_point + postpass_line)
   3. Overpass API (kun til stoppesteds-fallback)
 """
@@ -311,7 +311,7 @@ def extract_gtfs_stops_and_routes(zf: zipfile.ZipFile) -> tuple[list[dict], dict
 
     routes_payload: dict = {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source": "Rejseplanen GTFS",
+        "source": "Ruteplan GTFS",
         "stopCount": 0,
         "routeCount": 0,
         "stops": [],
@@ -534,7 +534,7 @@ def extract_gtfs_stops_and_routes(zf: zipfile.ZipFile) -> tuple[list[dict], dict
 
 
 def fetch_via_rejseplanen_gtfs(timeout: int = 55) -> tuple[list[dict], dict, str]:
-    print(f"Henter Rejseplanen GTFS fra {REJSEPLANEN_GTFS_URL} ...", flush=True)
+    print(f"Henter Ruteplan GTFS fra {REJSEPLANEN_GTFS_URL} ...", flush=True)
     req = urllib.request.Request(REJSEPLANEN_GTFS_URL, headers={"User-Agent": USER_AGENT})
     with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -548,7 +548,7 @@ def fetch_via_rejseplanen_gtfs(timeout: int = 55) -> tuple[list[dict], dict, str
         with zipfile.ZipFile(tmp.name, "r") as zf:
             stops, routes_payload = extract_gtfs_stops_and_routes(zf)
 
-    return stops, routes_payload, "Rejseplanen GTFS"
+    return stops, routes_payload, "Ruteplan GTFS"
 
 
 def parse_postpass_json(data: dict) -> list[dict]:
@@ -774,7 +774,7 @@ def fetch_via_overpass(timeout: int = 20) -> tuple[list[dict], dict | None, str]
 def fetch_nt_data() -> tuple[list[dict], dict | None, str]:
     errors: list[str] = []
     for label, fn in (
-        ("Rejseplanen GTFS", fetch_via_rejseplanen_gtfs),
+        ("Ruteplan GTFS", fetch_via_rejseplanen_gtfs),
         ("Geofabrik Postpass", fetch_via_postpass),
         ("Overpass", fetch_via_overpass),
     ):
@@ -798,10 +798,10 @@ def main() -> int:
     if args.from_gtfs_zip:
         with zipfile.ZipFile(args.from_gtfs_zip, "r") as zf:
             raw_stops, routes_payload = extract_gtfs_stops_and_routes(zf)
-        source = "Rejseplanen GTFS (lokal test)"
+        source = "Ruteplan GTFS (lokal test)"
     elif args.from_gtfs_csv:
         raw_stops = parse_gtfs_stops_text(Path(args.from_gtfs_csv).read_text(encoding="utf-8-sig"))
-        source = "Rejseplanen GTFS (lokal test)"
+        source = "Ruteplan GTFS (lokal test)"
     else:
         raw_stops, routes_payload, source = fetch_nt_data()
 

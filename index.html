@@ -54,9 +54,9 @@
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="mode-badge is-live" id="btn-mode-indicator" aria-haspopup="dialog" aria-label="Rejseplanen Live — åbn indstillinger">
+        <button type="button" class="mode-badge is-live" id="btn-mode-indicator" aria-haspopup="dialog" aria-label="Ruteplan Live — åbn indstillinger">
           <span class="mode-dot" aria-hidden="true"></span>
-          <span id="mode-label">Rejseplanen Live</span>
+          <span id="mode-label">Ruteplan Live</span>
         </button>
         <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Skift til mørkt tema">
           <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -321,15 +321,15 @@
             <label class="source-option" for="source-live">
               <input type="radio" name="data-source" id="source-live" value="live" class="visually-hidden" checked>
               <span class="source-card">
-                <strong>Rejseplanen Live (uden API-nøgle)</strong>
-                <span>Realtidsdata direkte fra Rejseplanen uden konfiguration</span>
+                <strong>Ruteplan Live (uden API-nøgle)</strong>
+                <span>Realtidsdata direkte fra Ruteplan uden konfiguration</span>
               </span>
             </label>
             <label class="source-option" for="source-api2">
               <input type="radio" name="data-source" id="source-api2" value="api2" class="visually-hidden">
               <span class="source-card">
-                <strong>Rejseplanen API 2.0 (med API-nøgle)</strong>
-                <span>Officielt Rejseplanen API 2.0 via din egen accessId</span>
+                <strong>Ruteplan API 2.0 (med API-nøgle)</strong>
+                <span>Officielt Ruteplan API 2.0 via din egen accessId</span>
               </span>
             </label>
             <label class="source-option" for="source-demo">
@@ -343,13 +343,13 @@
         </fieldset>
 
         <div class="api-key-box" id="api-key-box">
-          <label for="input-api-key">Valgfri Rejseplanen API 2.0 Access ID (<code>accessId</code>)</label>
+          <label for="input-api-key">Valgfri Ruteplan API 2.0 Access ID (<code>accessId</code>)</label>
           <div class="input-row">
             <input
               type="password"
               id="input-api-key"
               name="api-key"
-              placeholder="Indsæt Rejseplanen accessId"
+              placeholder="Indsæt Ruteplan accessId"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="none"
@@ -361,7 +361,7 @@
             <button type="button" class="btn-secondary" id="btn-save-key">Gem</button>
           </div>
           <p class="help-text">
-            <span id="api-key-help">Kun nødvendig ved valg af Rejseplanen API 2.0. Nøglen gemmes kun lokalt i din browser.</span>
+            <span id="api-key-help">Kun nødvendig ved valg af Ruteplan API 2.0. Nøglen gemmes kun lokalt i din browser.</span>
             Gratis nøgle (50.000 kald/md) kan oprettes på
             <a href="https://labs.rejseplanen.dk" target="_blank" rel="noopener noreferrer">labs.rejseplanen.dk</a>.
           </p>

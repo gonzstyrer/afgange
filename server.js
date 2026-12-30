@@ -161,7 +161,7 @@ function parseHafasDateTimeMs(dateStr, timeStr) {
 }
 
 /**
- * Parses Rejseplanen API 2.0 date ('YYYY-MM-DD') and time ('HH:MM[:SS]') in Europe/Copenhagen time.
+ * Parses Ruteplan API 2.0 date ('YYYY-MM-DD') and time ('HH:MM[:SS]') in Europe/Copenhagen time.
  */
 function parseApi2DateTimeMs(dateStr, timeStr) {
   if (!dateStr || !timeStr) return null;
@@ -227,7 +227,7 @@ function isApi2BusDeparture(dep) {
 }
 
 // =========================================================================
-// Provider 1: Rejseplanen HAFAS (rejseplan.dk/gate, keyless)
+// Provider 1: Ruteplan HAFAS (rejseplan.dk/gate, keyless)
 // =========================================================================
 
 async function callHafasGate(svcReqL) {
@@ -248,12 +248,12 @@ async function callHafasGate(svcReqL) {
   });
 
   if (!response.ok) {
-    throw new Error(`Rejseplanen svarede med HTTP ${response.status}.`);
+    throw new Error(`Ruteplan svarede med HTTP ${response.status}.`);
   }
 
   const data = await response.json();
   if (data.err && data.err !== 'OK') {
-    throw new Error(`Rejseplanen API-fejl (${data.err}): ${data.errTxt || 'Ukendt fejl'}`);
+    throw new Error(`Ruteplan API-fejl (${data.err}): ${data.errTxt || 'Ukendt fejl'}`);
   }
   return data;
 }
@@ -423,7 +423,7 @@ async function fetchHafasDepartures(lat, lon, radius, duration) {
 }
 
 // =========================================================================
-// Provider 2: Rejseplanen API 2.0 (optional accessId key)
+// Provider 2: Ruteplan API 2.0 (optional accessId key)
 // =========================================================================
 
 async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
@@ -442,7 +442,7 @@ async function fetchApi2Departures(lat, lon, radius, duration, apiKey) {
     signal: AbortSignal.timeout(15_000),
   });
   if (!stopsRes.ok) {
-    const err = new Error(`Rejseplanen API 2.0 afviste forespørgslen (HTTP ${stopsRes.status}). Tjek din API-nøgle.`);
+    const err = new Error(`Ruteplan API 2.0 afviste forespørgslen (HTTP ${stopsRes.status}). Tjek din API-nøgle.`);
     err.statusCode = stopsRes.status;
     throw err;
   }
@@ -576,7 +576,7 @@ async function handleDeparturesApi(req, res, searchParams) {
       const apiKey = headerKey || process.env.REJSEPLANEN_API_KEY || '';
       if (!apiKey) {
         return sendJson(res, 401, {
-          error: 'Ingen Rejseplanen API 2.0 nøgle angivet. Indtast din accessId under Indstillinger, sæt REJSEPLANEN_API_KEY i .env, eller vælg "Rejseplanen Live (uden API-nøgle)".',
+          error: 'Ingen Ruteplan API 2.0 nøgle angivet. Indtast din accessId under Indstillinger, sæt REJSEPLANEN_API_KEY i .env, eller vælg "Ruteplan Live (uden API-nøgle)".',
         });
       }
       const result = await fetchApi2Departures(lat, lon, radius, duration, apiKey);
@@ -586,9 +586,9 @@ async function handleDeparturesApi(req, res, searchParams) {
     const result = await fetchHafasDepartures(lat, lon, radius, duration);
     return sendJson(res, 200, result);
   } catch (err) {
-    console.error(`Rejseplanen (${provider}) fejl:`, err);
+    console.error(`Ruteplan (${provider}) fejl:`, err);
     return sendJson(res, err.statusCode || 502, {
-      error: err.message || 'Kunne ikke kontakte Rejseplanen. Tjek internetforbindelsen og prøv igen.',
+      error: err.message || 'Kunne ikke kontakte Ruteplan. Tjek internetforbindelsen og prøv igen.',
     });
   }
 }

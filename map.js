@@ -501,7 +501,7 @@ export function createMapController(ctx) {
         stops,
         polyline,
         matchedStopIdx,
-        source: 'Rejseplanen API 2.0 (Live)',
+        source: 'Ruteplan API 2.0 (Live)',
       };
     } catch {
       return null;
@@ -668,7 +668,7 @@ export function createMapController(ctx) {
           stops,
           polyline,
           matchedStopIdx,
-          source: routesData.source || 'Rejseplanen GTFS',
+          source: routesData.source || 'Ruteplan GTFS',
         };
       }
     }
@@ -1375,7 +1375,7 @@ export function createMapController(ctx) {
       stops: resolved.stops || [],
       polyline: resolved.polyline,
       matchedStopIdx: Number.isInteger(resolved.matchedStopIdx) ? resolved.matchedStopIdx : -1,
-      source: resolved.source || 'Rejseplanen GTFS',
+      source: resolved.source || 'Ruteplan GTFS',
     };
 
     window.requestAnimationFrame(() => {

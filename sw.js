@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'busafgange-shell-v4';
+const CACHE_NAME = 'busafgange-shell-v5';
 const DATA_CACHE_NAME = 'busafgange-data-v1';
 const APP_SHELL = [
   './',
